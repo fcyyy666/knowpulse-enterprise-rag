@@ -34,8 +34,10 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -80,6 +82,39 @@ public class KbDocumentServiceImpl implements KbDocumentService {
     }
 
     @Override
+    public IPage<KbDocumentVO> searchAccessibleDocuments(String keyword, long pageNum, long pageSize) {
+        UserContext.LoginUser currentUser = UserContext.get();
+        List<Long> authorizedKbIds = kbPermissionService.getAccessibleKbIds(currentUser);
+        Page<KbDocument> page = new Page<>(pageNum, pageSize);
+        if (authorizedKbIds == null || authorizedKbIds.isEmpty()) {
+            return new Page<KbDocumentVO>(pageNum, pageSize, 0).setRecords(List.of());
+        }
+        LambdaQueryWrapper<KbDocument> wrapper = new LambdaQueryWrapper<>();
+        wrapper.in(KbDocument::getKbId, authorizedKbIds)
+                .eq(KbDocument::getParseStatus, "COMPLETED");
+        if (StringUtils.hasText(keyword)) {
+            wrapper.like(KbDocument::getFileName, keyword.trim());
+        }
+        wrapper.orderByDesc(KbDocument::getUpdatedAt).orderByDesc(KbDocument::getId);
+        IPage<KbDocument> docPage = kbDocumentMapper.selectPage(page, wrapper);
+
+        List<Long> kbIds = docPage.getRecords().stream()
+                .map(KbDocument::getKbId)
+                .distinct()
+                .toList();
+        Map<Long, String> kbNameMap = kbIds.isEmpty()
+                ? Map.of()
+                : kbBaseMapper.selectBatchIds(kbIds).stream()
+                .collect(Collectors.toMap(KbBase::getId, KbBase::getName, (a, b) -> a));
+
+        return docPage.convert(doc -> {
+            KbDocumentVO vo = toVO(doc);
+            vo.setKbName(kbNameMap.getOrDefault(doc.getKbId(), ""));
+            return vo;
+        });
+    }
+
+    @Override
     public KbDocumentVO uploadDocument(Long kbId, MultipartFile file, Long uploaderId) {
         KbBase kb = kbBaseMapper.selectById(kbId);
         if (kb == null) {
@@ -117,6 +152,54 @@ public class KbDocumentServiceImpl implements KbDocumentService {
             throw new BusinessException(ErrorCode.STORAGE_ERROR, "读取上传文件失败");
         }
 
+        // 同知识库下存在同名文档时，执行覆盖更新（清理旧对象并重切分向量，防止新旧版本并存污染检索）
+        KbDocument existingDoc = kbDocumentMapper.selectOne(new LambdaQueryWrapper<KbDocument>()
+                .eq(KbDocument::getKbId, kbId)
+                .eq(KbDocument::getFileName, originalName)
+                .orderByDesc(KbDocument::getId)
+                .last("LIMIT 1"));
+
+        UserContext.LoginUser currentUser = UserContext.get();
+        if (existingDoc != null) {
+            String oldObjectKey = existingDoc.getMinioObjectKey();
+            KbDocument update = new KbDocument();
+            update.setId(existingDoc.getId());
+            update.setFileType(ext);
+            update.setFileSize(file.getSize());
+            update.setMinioBucket(fileStorageService.getBucket());
+            update.setMinioObjectKey(objectKey);
+            update.setParseStatus("PENDING");
+            update.setChunkCount(0);
+            update.setErrorMsg("");
+            update.setUploaderId(uploaderId);
+            update.setUpdatedAt(LocalDateTime.now());
+            kbDocumentMapper.updateById(update);
+
+            if (StringUtils.hasText(oldObjectKey) && !oldObjectKey.equals(objectKey)) {
+                try {
+                    fileStorageService.delete(oldObjectKey);
+                } catch (Exception ex) {
+                    log.warn("Best-effort old MinIO delete failed for key={}: {}", oldObjectKey, ex.getMessage());
+                }
+            }
+            hotQaCacheService.evictByKbId(kbId);
+            documentIngestionService.refreshKbStats(kbId);
+            documentIngestionService.processDocumentAsync(existingDoc.getId());
+
+            auditLogService.log(
+                    uploaderId,
+                    currentUser != null ? currentUser.getUsername() : "admin",
+                    "DOC",
+                    "OVERWRITE_DOC",
+                    "KB_DOCUMENT",
+                    String.valueOf(existingDoc.getId()),
+                    String.format("覆盖更新知识库 #%d 同名文档：%s", kbId, originalName),
+                    null,
+                    true
+            );
+            return toVO(kbDocumentMapper.selectById(existingDoc.getId()));
+        }
+
         KbDocument doc = new KbDocument();
         doc.setKbId(kbId);
         doc.setFileName(originalName);
@@ -133,7 +216,6 @@ public class KbDocumentServiceImpl implements KbDocumentService {
         documentIngestionService.refreshKbStats(kbId);
         documentIngestionService.processDocumentAsync(doc.getId());
 
-        UserContext.LoginUser currentUser = UserContext.get();
         auditLogService.log(
                 uploaderId,
                 currentUser != null ? currentUser.getUsername() : "admin",

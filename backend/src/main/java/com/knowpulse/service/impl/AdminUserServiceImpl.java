@@ -6,9 +6,11 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.knowpulse.common.BusinessException;
 import com.knowpulse.common.DepartmentConstants;
 import com.knowpulse.common.ErrorCode;
+import com.knowpulse.dto.CreateUserRequest;
 import com.knowpulse.dto.UserInfoVO;
 import com.knowpulse.entity.SysUser;
 import com.knowpulse.mapper.SysUserMapper;
+import com.knowpulse.security.PasswordUtil;
 import com.knowpulse.security.TokenBlacklistService;
 import com.knowpulse.security.UserContext;
 import com.knowpulse.service.AdminUserService;
@@ -17,7 +19,10 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
+import java.util.List;
 import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 @Service
 @RequiredArgsConstructor
@@ -51,6 +56,122 @@ public class AdminUserServiceImpl implements AdminUserService {
         wrapper.orderByDesc(SysUser::getCreatedAt).orderByDesc(SysUser::getId);
         IPage<SysUser> result = sysUserMapper.selectPage(page, wrapper);
         return result.convert(AuthServiceImpl::toVO);
+    }
+
+    @Override
+    public UserInfoVO createUser(CreateUserRequest request, Long operatorId) {
+        String username = request.getUsername().trim();
+        Long count = sysUserMapper.selectCount(
+                new LambdaQueryWrapper<SysUser>().eq(SysUser::getUsername, username));
+        if (count != null && count > 0) {
+            throw new BusinessException(ErrorCode.USERNAME_EXISTS);
+        }
+
+        String targetRole = StringUtils.hasText(request.getRole())
+                ? request.getRole().trim().toUpperCase(Locale.ROOT)
+                : "USER";
+        if (!"ADMIN".equals(targetRole) && !"USER".equals(targetRole)) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST.getCode(), "角色仅支持 ADMIN 或 USER");
+        }
+
+        String department = "ADMIN".equals(targetRole)
+                ? DepartmentConstants.ADMIN_DEPARTMENT
+                : DepartmentConstants.normalizeForEmployee(request.getDepartment());
+        String jobTitle = StringUtils.hasText(request.getJobTitle())
+                ? request.getJobTitle().trim()
+                : ("ADMIN".equals(targetRole) ? "平台系统管理员" : resolveDefaultJobTitle(department));
+        String employeeNo = generateNextEmployeeNo();
+
+        SysUser user = new SysUser();
+        user.setEmployeeNo(employeeNo);
+        user.setUsername(username);
+        user.setPasswordHash(PasswordUtil.encode(request.getPassword()));
+        user.setNickname(request.getNickname().trim());
+        user.setJobTitle(jobTitle);
+        user.setEmail(StringUtils.hasText(request.getEmail()) ? request.getEmail().trim() : null);
+        user.setRole(targetRole);
+        user.setDepartment(department);
+        user.setStatus(1);
+        sysUserMapper.insert(user);
+
+        SysUser saved = sysUserMapper.selectById(user.getId());
+        UserContext.LoginUser operator = UserContext.get();
+        auditLogService.log(
+                operatorId,
+                operator != null ? operator.getUsername() : "admin",
+                "USER",
+                "CREATE_USER",
+                "USER",
+                String.valueOf(saved != null ? saved.getId() : ""),
+                String.format("后台新建账号：%s（%s / %s / %s）", username, employeeNo, department, targetRole),
+                null,
+                true
+        );
+        return AuthServiceImpl.toVO(saved != null ? saved : user);
+    }
+
+    @Override
+    public void resetPassword(Long targetUserId, String newPassword, Long operatorId) {
+        SysUser user = sysUserMapper.selectById(targetUserId);
+        if (user == null) {
+            throw new BusinessException(ErrorCode.USER_NOT_FOUND);
+        }
+        SysUser update = new SysUser();
+        update.setId(targetUserId);
+        update.setPasswordHash(PasswordUtil.encode(newPassword));
+        sysUserMapper.updateById(update);
+
+        tokenBlacklistService.revokeAllUserTokens(targetUserId);
+
+        UserContext.LoginUser operator = UserContext.get();
+        auditLogService.log(
+                operatorId,
+                operator != null ? operator.getUsername() : "admin",
+                "USER",
+                "RESET_USER_PASSWORD",
+                "USER",
+                String.valueOf(targetUserId),
+                String.format("管理员重置用户 %s 登录密码并强制下线旧会话", user.getUsername()),
+                null,
+                true
+        );
+    }
+
+    private String generateNextEmployeeNo() {
+        List<SysUser> users = sysUserMapper.selectList(
+                new LambdaQueryWrapper<SysUser>().select(SysUser::getEmployeeNo));
+        int maxNum = 1000;
+        Pattern p = Pattern.compile("^KP-(\\d+)$");
+        if (users != null) {
+            for (SysUser u : users) {
+                if (u != null && StringUtils.hasText(u.getEmployeeNo())) {
+                    Matcher m = p.matcher(u.getEmployeeNo().trim());
+                    if (m.matches()) {
+                        maxNum = Math.max(maxNum, Integer.parseInt(m.group(1)));
+                    }
+                }
+            }
+        }
+        String candidate = String.format("KP-%04d", maxNum + 1);
+        Long dup = sysUserMapper.selectCount(
+                new LambdaQueryWrapper<SysUser>().eq(SysUser::getEmployeeNo, candidate));
+        while (dup != null && dup > 0) {
+            maxNum++;
+            candidate = String.format("KP-%04d", maxNum + 1);
+            dup = sysUserMapper.selectCount(
+                    new LambdaQueryWrapper<SysUser>().eq(SysUser::getEmployeeNo, candidate));
+        }
+        return candidate;
+    }
+
+    private static String resolveDefaultJobTitle(String department) {
+        if ("研发部".equals(department)) {
+            return "研发工程师";
+        }
+        if (StringUtils.hasText(department) && department.endsWith("部") && department.length() > 1) {
+            return department.substring(0, department.length() - 1) + "专员";
+        }
+        return "员工";
     }
 
     @Override

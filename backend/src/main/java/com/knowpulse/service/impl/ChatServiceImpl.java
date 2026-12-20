@@ -589,6 +589,7 @@ public class ChatServiceImpl implements ChatService {
             vo.setRating(fb.getRating());
             vo.setComment(fb.getComment());
             vo.setStatus(fb.getStatus());
+            vo.setHandleRemark(fb.getHandleRemark());
             vo.setCreatedAt(fb.getCreatedAt());
 
             ChatMessage ans = answerMap.get(fb.getMessageId());
@@ -612,12 +613,16 @@ public class ChatServiceImpl implements ChatService {
     }
 
     @Override
-    public void resolveFeedback(Long id) {
+    public void resolveFeedback(Long id, String handleRemark) {
         ChatFeedback fb = chatFeedbackMapper.selectById(id);
         if (fb == null) {
             throw new BusinessException(ErrorCode.NOT_FOUND.getCode(), "反馈记录不存在");
         }
         fb.setStatus(1);
+        if (handleRemark != null) {
+            String trimmed = handleRemark.trim();
+            fb.setHandleRemark(trimmed.isEmpty() ? null : trimmed);
+        }
         fb.setUpdatedAt(LocalDateTime.now());
         chatFeedbackMapper.updateById(fb);
     }

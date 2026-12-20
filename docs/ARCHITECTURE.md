@@ -1,71 +1,92 @@
-# KnowPulse（智汇企业知识库）架构与需求设计文档
+# KnowPulse（智汇企业知识库）系统架构设计文档
 
-## 1. 项目定位与角色
+## 1. 系统定位与角色体系
 
-- **毕业设计题目**：基于 Spring Boot 与 RAG 技术的企业知识库智能问答系统设计与实现
-- **业务背景**：以「智汇云科技有限公司」为业务蓝本的企业内部知识库与智能问答平台（覆盖员工手册与行政制度、研发与安全规范、人事招聘与绩效晋升、财务内控与采购报销、平台合规与运维应急 6 大知识库、13 篇多格式完整制度文档）
-- **用户角色**：
-  - `USER`（普通员工）：企业文档中心在线阅读与原文下载、智能问答、多轮会话、引用来源展开/下载、问答收藏、点赞/点踩反馈、个人中心与密码修改
-  - `ADMIN`（系统管理员）：知识库与文档管理、多格式重解析与段落预览、企业员工与角色部门权限管理、问答反馈闭环审核、数据监控看板、操作审计日志查询
+KnowPulse 是面向中大型企业研发、行政、人事与财务协同场景的企业级知识库管理与 RAG 智能问答平台，核心解决内部制度分散、检索效率低、大模型幻觉及跨部门数据越权泄露问题。
+
+- **普通员工（`USER`）**：
+  - **企业文档中心**：按所属部门权限浏览授权知识库，支持跨全库文件名检索、Markdown/Word/PDF/TXT 在线全文阅读（含文控头与表格排版）、关键词高亮与原文件下载。
+  - **智能问答工作台**：支持多轮对话、历史会话关键词搜索、按知识库或全局范围提问、引用来源折叠预览、一键跳转文档中心在线阅读原文、问答收藏与点赞/点踩反馈。
+  - **个人中心**：自助维护个人头像、姓名与企业邮箱，修改登录密码（自动吊销旧会话），查看收藏夹与个人反馈处理进度及管理员回复。
+- **系统管理员（`ADMIN`）**：
+  - **知识库与文档管理**：知识库 CRUD 与三级可见性配置、多格式文档批量上传（同名文档自动覆盖旧版本并清理旧向量，防止版本冲突）、在线重解析与段落级切片可视化预览。
+  - **组织与账号治理**：员工分页检索、后台新增员工建档（自动递增分配 `KP-xxxx` 工号）、部门/职务维护、账号启停、角色提权/降权（同步吊销旧 Token）、员工密码重置。
+  - **运营看板与安全审计**：ECharts 调用/缓存/Token 趋势图、知识库占比饼图、Top 10 热门提问与高频引用文档排行、点踩反馈审核闭环（支持填写处理回复）、10 模块全链路操作审计日志。
+
+---
 
 ## 2. 技术栈全景
 
-| 层级 | 技术选型 | 说明 |
+| 层级 | 技术选型 | 架构说明 |
 | :--- | :--- | :--- |
-| 后端框架 | JDK 17 + Spring Boot 3.4.5 + Spring AI 1.0.0 BOM + MyBatis-Plus 3.5.10.1 | 企业主流技术栈 |
-| 鉴权安全 | JWT（JJWT 0.12.6）+ BCrypt + `@RequireAdmin` RBAC 拦截器 | 无状态鉴权，避免 Spring Security 默认表单拦截 |
-| 对象存储 | MinIO（抽象 `FileStorageService` 策略接口） | 可扩展切换阿里云 OSS / 本地存储 |
-| 数据库 | MySQL 8.0（业务表 + `ngram` 全文索引） | 宿主机端口 `3307`（避开本机 `3306`） |
-| 缓存与向量库 | Redis Stack（缓存 / 滑动窗口限流 / 向量检索） | 宿主机端口 `6380` / UI `8001`（避开本机 `6379`） |
-| AI 与 RAG | DeepSeek 官方 API（`deepseek-chat`，SSE 流式）+ 本地 ONNX `BAAI/bge-small-zh-v1.5` | 单 Key 零额外向量化成本，兼顾数据隐私 |
-| 前端框架 | Vue 3 + TypeScript + Vite 6 + Pinia + Element Plus + ECharts | 现代极简 SaaS 浅色风 |
+| 后端框架 | JDK 17 + Spring Boot 3.4.5 + Spring AI 1.0.0 + MyBatis-Plus 3.5.10.1 | 核心业务逻辑、线程池异步解析、事务控制 |
+| 认证与安全 | JJWT 0.12.6 + BCrypt + `@RequireAdmin` + Redis Token 黑名单 | 无状态认证、图形验证码防刷、5 次失败锁号、实时吊销会话 |
+| 对象存储 | MinIO（抽象 `FileStorageService` 策略接口） | 原始文档持久化存储，支持平滑扩展至云 OSS |
+| 关系数据库 | MySQL 8.0（宿主机端口 `3307`，含 `ngram` 全文索引） | 业务实体、切片正文、问答记录与审计日志 |
+| 缓存与向量库 | Redis Stack（宿主机端口 `6380` / UI `8001`） | HNSW 向量检索、Lua 滑动窗口限流、热点问答缓存、Token 黑名单 |
+| AI 与向量模型 | DeepSeek API（`deepseek-chat` SSE 流式）+ 本地 ONNX `BAAI/bge-small-zh-v1.5` | 本地零成本向量化兼顾内网数据隐私，外部模型负责流式推理 |
+| 前端工程 | Vue 3 + TypeScript + Vite 6 + Pinia + Element Plus + ECharts | 现代企业级浅色 SaaS 响应式工作台 |
 
-## 3. 目录分类规范
+---
 
-```text
-E:\MyProject\knowpulse\
-├── README.md                 # 项目说明与快速启动
-├── .gitignore                # Git 忽略规则
-├── .env.example              # 环境变量模板
-├── deploy\                   # 容器编排与 SQL 初始化
-│   ├── docker-compose.yml
-│   └── sql\
-│       ├── init.sql          # 10 张核心表结构
-│       └── migration_user_profile.sql  # 工号与职务增量迁移脚本
-├── scripts\                  # Windows PowerShell 一键启动与导入脚本
-│   ├── start-infra.ps1
-│   ├── start-backend.ps1
-│   ├── start-frontend.ps1
-│   └── seed-sample-docs.ps1  # 幂等初始化用户、知识库与多格式示例文档
-├── docs\                     # 项目架构文档与示例演示文档
-│   ├── ARCHITECTURE.md
-│   └── sample-docs\
-├── backend\                  # Spring Boot 3 后端工程
-└── frontend\                 # Vue 3 + TypeScript 前端工程
-```
+## 3. 核心业务链路
+
+### 3.1 离线文档入库与版本覆盖管道
+1. 管理员上传 `.pdf` / `.docx` / `.md` / `.txt` 文档至指定知识库；
+2. 后端检查同知识库下是否存在同名文档：若存在则覆盖更新记录并清理 MinIO 旧对象，确保不产生新旧版本并存污染检索；
+3. 文档状态置为 `PENDING`，清空对应知识库热点缓存，由 `docParseExecutor` 线程池异步执行解析：
+   - **PDF**：Apache PDFBox 提取并修复视觉硬换行；
+   - **DOCX**：Apache POI 提取段落并将表格转为标准 Markdown 表格；
+   - **章节语义切分**：`TextChunker` 按多级标题聚合切分，消除孤立短标题碎片；
+4. 切片写入 MySQL `kb_doc_chunk`（带 `ngram` 全文索引），并通过本地 ONNX 模型批量向量化写入 Redis Stack `knowpulse-idx`，更新文档状态为 `COMPLETED`。
+
+### 3.2 在线混合检索与防幻觉问答管道
+1. **治理前置**：Redis ZSET + Lua 脚本校验单用户 60 秒窗口限流（默认 15 次/分钟）；
+2. **权限前置**：`KbPermissionService` 根据用户角色与 `department` 计算 `authorizedKbIds`；
+3. **热点缓存**：基于 `(effectiveKbId, permScope, normalizedQuestion)` 查询 Redis 热点缓存，命中则 0 Token 秒级返回；
+4. **双路召回 + RRF 融合**：权限下推至 Redis Stack 向量检索（KNN）与 MySQL `ngram` 全文关键词检索，经 RRF（Reciprocal Rank Fusion）融合排序；
+5. **防幻觉生成与落库**：相似度低于阈值或无命中时强制拒答；命中则组装严格引用约束 Prompt 调用 DeepSeek SSE 流式输出，返回带 `docId` 与 `chunkIndex` 的引用来源卡片并记录 `api_usage_log`。
+
+---
 
 ## 4. 数据库核心表（共 10 张）
 
-1. `sys_user`：用户账号、工号（`employee_no`）、姓名、职务（`job_title`）、邮箱、BCrypt 哈希、角色（`USER`/`ADMIN`）、部门（`department`）与状态
-2. `kb_base`：知识库分类、可见范围（`PUBLIC`/`DEPARTMENT`/`ADMIN_ONLY`）、授权部门（`allowed_departments`）及文档/切片计数
-3. `kb_document`：文档元信息、MinIO 桶与对象键、异步解析状态（`PENDING`/`PROCESSING`/`COMPLETED`/`FAILED`）
-4. `kb_doc_chunk`：文档切片内容（带 `ngram` 全文索引，支撑切片预览、关键词检索与引用溯源）
-5. `chat_session`：多轮对话会话（可绑定单个知识库或全局检索）
-6. `chat_message`：消息内容、引用来源 JSON、Token 消耗、耗时与缓存命中标记
-7. `chat_feedback`：用户对 AI 回答的点赞（自动归档）/点踩（待处理）反馈及处理状态
-8. `api_usage_log`：大模型调用监控、缓存命中率与成本统计日志
-9. `chat_favorite`：员工个人问答收藏记录
-10. `sys_audit_log`：登录认证、人员权限变更、知识库操作等全链路系统审计日志
+| 表名 | 用途说明 |
+| :--- | :--- |
+| `sys_user` | 用户账号、工号（`employee_no`）、姓名、职务（`job_title`）、邮箱、BCrypt 哈希、角色（`USER`/`ADMIN`）、部门（`department`）与状态 |
+| `kb_base` | 知识库分类、可见范围（`PUBLIC`/`DEPARTMENT`/`ADMIN_ONLY`）、授权部门列表（`allowed_departments`）及文档/切片统计 |
+| `kb_document` | 文档元信息、MinIO 桶与对象键、异步解析状态（`PENDING`/`PROCESSING`/`COMPLETED`/`FAILED`） |
+| `kb_doc_chunk` | 文档切片正文（带 `ngram` 全文索引）与 Redis 向量标识 |
+| `chat_session` | 多轮对话会话及绑定检索范围 |
+| `chat_message` | 对话消息正文、引用来源 JSON、Token 消耗、耗时与缓存命中标记 |
+| `chat_feedback` | 问答评价（点赞自动归档 / 点踩待处理）、处理状态与管理员处理备注（`handle_remark`） |
+| `api_usage_log` | 大模型调用耗时、Token 成本、缓存命中率与异常监控日志 |
+| `chat_favorite` | 员工个人问答收藏夹 |
+| `sys_audit_log` | 认证、人员治理、知识库变更、反馈闭环全链路操作审计日志 |
 
-## 5. RAG 混合检索与问答流程
+---
 
-1. **离线入库管道**：上传 PDF/Word/MD/TXT → 存 MinIO → 线程池异步解析与多级章节聚合切片 → 写 `kb_doc_chunk` → 本地 ONNX 向量化写 Redis Stack。
-2. **在线问答管道**：Redis 滑动窗口限流 → 热点问答缓存校验 → `KbPermissionService` 前置鉴权下推 → 向量语义检索 + MySQL 全文关键词检索 → RRF 融合排序 → 组装防幻觉 Prompt → 调用 DeepSeek 官方 API SSE 流式输出 → 返回引用来源并记录 Token 与耗时。
+## 5. 目录分类规范
 
-## 6. 分阶段开发路线图（全部已完成）
-
-- **阶段 1（已完成）**：目录规范、Docker Compose、核心表 SQL、后端骨架 + JWT/RBAC + MinIO 策略抽象、Vue 3 极简 SaaS 前端壳与用户管理联调
-- **阶段 2（已完成）**：知识库 CRUD、MinIO 文档上传下载、PDF/Word/MD/TXT 线程池异步解析与智能章节切片、本地 ONNX 向量化入 Redis Stack、前端全文阅读与分段预览
-- **阶段 3（已完成）**：混合检索（向量 + 关键词 RRF 融合）、DeepSeek SSE 流式问答、可折叠引用来源、多轮会话、点赞/点踩反馈与问答收藏
-- **阶段 4（已完成）**：Redis 滑动窗口限流、热点问答缓存、ECharts 数据与成本监控看板、Top 10 热门提问与高频引用榜单
-- **阶段 5（已完成）**：图形验证码与失败锁号、部门三级权限隔离、32 名企业员工工号/职务体系、13 篇全行业标准多格式知识库文档、企业文档中心与全链路审计闭环
+```text
+knowpulse/
+├── README.md
+├── .gitignore
+├── .env.example
+├── deploy/
+│   ├── docker-compose.yml
+│   └── sql/
+│       ├── init.sql
+│       ├── migration_user_profile.sql
+│       └── migration_feedback_remark.sql
+├── scripts/
+│   ├── start-infra.ps1
+│   ├── start-backend.ps1
+│   ├── start-frontend.ps1
+│   └── seed-sample-docs.ps1
+├── docs/
+│   ├── ARCHITECTURE.md
+│   └── sample-docs/
+├── backend/
+└── frontend/
+```

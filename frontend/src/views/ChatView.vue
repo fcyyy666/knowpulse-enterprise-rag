@@ -31,14 +31,23 @@
       </div>
       <div class="session-label">
         <span>历史会话</span>
-        <span class="session-count">{{ sessions.length }}</span>
+        <span class="session-count">{{ filteredSessions.length }}</span>
+      </div>
+      <div class="session-search-wrap">
+        <el-input
+          v-model="sessionKeyword"
+          placeholder="搜索历史对话..."
+          prefix-icon="Search"
+          size="small"
+          clearable
+        />
       </div>
       <div class="session-list" v-loading="sessionsLoading">
-        <div v-if="!sessionsLoading && sessions.length === 0" class="session-empty">
-          暂无历史会话，提问后自动保存
+        <div v-if="!sessionsLoading && filteredSessions.length === 0" class="session-empty">
+          {{ sessionKeyword.trim() ? '未找到匹配的历史会话' : '暂无历史会话，提问后自动保存' }}
         </div>
         <div
-          v-for="item in sessions"
+          v-for="item in filteredSessions"
           :key="item.id"
           class="session-item"
           :class="{ 'is-active': activeSessionId === item.id }"
@@ -246,6 +255,15 @@
                             link
                             type="primary"
                             size="small"
+                            icon="Reading"
+                            @click="openDocReader(cit)"
+                          >
+                            在线阅读
+                          </el-button>
+                          <el-button
+                            link
+                            type="primary"
+                            size="small"
                             icon="Download"
                             @click="handleDownload(cit)"
                           >
@@ -425,6 +443,16 @@ const userStore = useUserStore()
 const selectedKb = ref('all')
 const kbList = ref<KbBase[]>([])
 const sessions = ref<ChatSession[]>([])
+const sessionKeyword = ref('')
+const filteredSessions = computed(() => {
+  const kw = sessionKeyword.value.trim().toLowerCase()
+  if (!kw) return sessions.value
+  return sessions.value.filter(
+    (s) =>
+      (s.title || '').toLowerCase().includes(kw) ||
+      (s.kbName || '').toLowerCase().includes(kw)
+  )
+})
 const sessionsLoading = ref(false)
 const activeSessionId = ref<number | null>(null)
 const messages = ref<ChatMessageItem[]>([])
@@ -917,6 +945,11 @@ function hitSourceTagType(source: CitationItem['hitSource']): 'success' | 'prima
   return 'warning'
 }
 
+function openDocReader(cit: CitationItem) {
+  if (!cit.docId) return
+  router.push({ path: '/docs', query: { docId: String(cit.docId) } })
+}
+
 async function handleDownload(cit: CitationItem) {
   try {
     await downloadDocApi(cit.docId, cit.fileName)
@@ -1091,7 +1124,11 @@ async function scrollToBottom() {
   font-size: 11px;
   font-weight: 600;
   color: var(--kp-text-muted);
-  padding: 0 8px 8px;
+  padding: 0 8px 6px;
+}
+
+.session-search-wrap {
+  padding: 0 4px 8px;
 }
 
 .session-count {

@@ -13,6 +13,8 @@ public interface KbDocumentService {
 
     IPage<KbDocumentVO> pageDocuments(Long kbId, long pageNum, long pageSize, String keyword, String parseStatus);
 
+    IPage<KbDocumentVO> searchAccessibleDocuments(String keyword, long pageNum, long pageSize);
+
     KbDocumentVO uploadDocument(Long kbId, MultipartFile file, Long uploaderId);
 
     void reparseDocument(Long docId);

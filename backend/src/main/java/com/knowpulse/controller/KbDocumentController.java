@@ -31,6 +31,15 @@ public class KbDocumentController {
 
     private final KbDocumentService kbDocumentService;
 
+    @Operation(summary = "跨已授权知识库检索文档")
+    @GetMapping("/documents/search")
+    public Result<IPage<KbDocumentVO>> searchDocuments(
+            @RequestParam(required = false) String keyword,
+            @RequestParam(defaultValue = "1") long pageNum,
+            @RequestParam(defaultValue = "10") long pageSize) {
+        return Result.ok(kbDocumentService.searchAccessibleDocuments(keyword, pageNum, pageSize));
+    }
+
     @Operation(summary = "分页查询知识库文档列表")
     @GetMapping("/{kbId}/documents")
     public Result<IPage<KbDocumentVO>> pageDocuments(

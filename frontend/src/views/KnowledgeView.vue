@@ -268,7 +268,7 @@
         </div>
         <template #tip>
           <div class="el-upload__tip">
-            支持 PDF、Word (.docx)、Markdown (.md)、TXT，单文件上限 50MB；上传后系统将自动解析分段并建立智能检索索引
+            支持 PDF、Word (.docx)、Markdown (.md)、TXT，单文件上限 50MB；上传同名文档将自动覆盖旧版本并重新入库生效
           </div>
         </template>
       </el-upload>

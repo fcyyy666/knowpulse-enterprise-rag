@@ -7,10 +7,86 @@
           浏览当前部门已授权的企业知识库与规范文档，支持在线全文阅读、关键词高亮与一键跳转问答
         </p>
       </div>
-      <div class="header-actions" v-if="activeKb">
-        <el-button type="primary" icon="ChatDotRound" @click="askInKb(activeKb.id)">
+      <div class="header-actions">
+        <el-input
+          v-model="globalKeyword"
+          placeholder="跨全库搜索文档名称"
+          prefix-icon="Search"
+          clearable
+          style="width: 220px"
+          @clear="clearGlobalSearch"
+          @keyup.enter="handleGlobalSearch"
+        />
+        <el-button plain icon="Search" @click="handleGlobalSearch">全库检索</el-button>
+        <el-button v-if="activeKb" type="primary" icon="ChatDotRound" @click="askInKb(activeKb.id)">
           针对「{{ activeKb.name }}」提问
         </el-button>
+      </div>
+    </div>
+
+    <!-- 跨知识库检索结果面板 -->
+    <div v-if="globalSearchMode" class="kp-card doc-panel" style="margin-bottom: 18px">
+      <div class="doc-panel-header">
+        <div class="panel-title-wrap">
+          <span class="panel-title">全库搜索结果（共 {{ globalTotal }} 篇）</span>
+          <span class="panel-hint">已自动按您所在部门权限过滤</span>
+        </div>
+        <div class="doc-toolbar">
+          <el-button size="small" icon="Back" @click="clearGlobalSearch">返回知识库分类</el-button>
+        </div>
+      </div>
+      <div class="table-scroll">
+        <el-table
+          v-loading="globalLoading"
+          :data="globalDocList"
+          stripe
+          style="width: 100%"
+          row-class-name="doc-clickable-row"
+          @row-click="openReader"
+        >
+          <el-table-column label="文档名称" min-width="200" align="left">
+            <template #default="{ row }">
+              <div class="file-cell">
+                <span class="file-badge" :class="`type-${row.fileType}`">
+                  {{ row.fileType.toUpperCase() }}
+                </span>
+                <span class="file-name" :title="row.fileName">{{ row.fileName }}</span>
+              </div>
+            </template>
+          </el-table-column>
+          <el-table-column label="所属知识库" width="190" show-overflow-tooltip>
+            <template #default="{ row }">
+              <el-tag size="small" effect="plain">{{ row.kbName || '-' }}</el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column v-if="!isCompactTable" label="大小" width="92" align="center">
+            <template #default="{ row }">{{ formatSize(row.fileSize) }}</template>
+          </el-table-column>
+          <el-table-column v-if="!isCompactTable" prop="chunkCount" label="段落数" width="76" align="center" />
+          <el-table-column label="操作" width="196" align="center">
+            <template #default="{ row }">
+              <div class="action-btns">
+                <el-button type="primary" plain size="small" icon="Reading" @click.stop="openReader(row)">
+                  在线阅读
+                </el-button>
+                <el-button size="small" plain icon="Download" @click.stop="handleDownload(row)">
+                  下载
+                </el-button>
+              </div>
+            </template>
+          </el-table-column>
+        </el-table>
+      </div>
+      <div v-if="globalTotal > 0" class="pagination-wrap">
+        <el-pagination
+          v-model:current-page="globalPageNum"
+          v-model:page-size="globalPageSize"
+          :total="globalTotal"
+          :page-sizes="[10, 20, 50]"
+          layout="total, sizes, prev, pager, next"
+          @current-change="fetchGlobalDocs"
+          @size-change="handleGlobalSearch"
+        />
       </div>
     </div>
 
@@ -190,20 +266,22 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import MarkdownIt from 'markdown-it'
 import {
   downloadDocApi,
   getDocContentApi,
   listKbApi,
   pageDocsApi,
+  searchDocsAcrossKbsApi,
   type KbBase,
   type KbDocument,
   type KbDocumentContent,
   type KbVisibility
 } from '@/api/kb'
 
+const route = useRoute()
 const router = useRouter()
 const md = new MarkdownIt({ html: false, linkify: true, breaks: true })
 
@@ -217,6 +295,14 @@ const docKeyword = ref('')
 const docPageNum = ref(1)
 const docPageSize = ref(10)
 const docTotal = ref(0)
+
+const globalSearchMode = ref(false)
+const globalKeyword = ref('')
+const globalLoading = ref(false)
+const globalDocList = ref<KbDocument[]>([])
+const globalPageNum = ref(1)
+const globalPageSize = ref(10)
+const globalTotal = ref(0)
 
 const readerVisible = ref(false)
 const readerLoading = ref(false)
@@ -302,6 +388,68 @@ function handleDocSearch() {
   fetchDocs()
 }
 
+async function fetchGlobalDocs() {
+  globalLoading.value = true
+  try {
+    const res = await searchDocsAcrossKbsApi({
+      keyword: globalKeyword.value.trim() || undefined,
+      pageNum: globalPageNum.value,
+      pageSize: globalPageSize.value
+    })
+    globalDocList.value = res.data.records
+    globalTotal.value = res.data.total
+  } finally {
+    globalLoading.value = false
+  }
+}
+
+function handleGlobalSearch() {
+  if (!globalKeyword.value.trim()) {
+    clearGlobalSearch()
+    return
+  }
+  globalSearchMode.value = true
+  globalPageNum.value = 1
+  fetchGlobalDocs()
+}
+
+function clearGlobalSearch() {
+  globalKeyword.value = ''
+  globalSearchMode.value = false
+  globalDocList.value = []
+  globalTotal.value = 0
+}
+
+async function openReaderByDocId(docId: number) {
+  readerVisible.value = true
+  readerLoading.value = true
+  readerSearch.value = ''
+  readerMode.value = 'full'
+  readerContent.value = null
+  try {
+    const res = await getDocContentApi(docId)
+    readerContent.value = res.data
+    const matchedKb = kbList.value.find((k) => k.id === res.data.kbId)
+    if (matchedKb && activeKb.value?.id !== matchedKb.id) {
+      activeKb.value = matchedKb
+      docPageNum.value = 1
+      fetchDocs()
+    }
+  } finally {
+    readerLoading.value = false
+  }
+}
+
+async function applyDocRouteQuery() {
+  const docIdParam = route.query.docId
+  if (!docIdParam) return
+  const docId = Number(docIdParam)
+  router.replace({ path: '/docs' })
+  if (Number.isFinite(docId) && docId > 0) {
+    await openReaderByDocId(docId)
+  }
+}
+
 async function openReader(doc: KbDocument) {
   readerVisible.value = true
   readerLoading.value = true
@@ -382,7 +530,17 @@ onMounted(async () => {
   window.addEventListener('resize', syncCompactTable)
   await fetchKbs()
   await fetchDocs()
+  await applyDocRouteQuery()
 })
+
+watch(
+  () => route.query.docId,
+  (val) => {
+    if (val) {
+      applyDocRouteQuery()
+    }
+  }
+)
 
 onUnmounted(() => {
   window.removeEventListener('resize', syncCompactTable)
@@ -403,6 +561,10 @@ onUnmounted(() => {
 }
 
 .header-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
   flex-shrink: 0;
 }
 

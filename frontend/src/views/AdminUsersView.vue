@@ -26,6 +26,7 @@
           @keyup.enter="handleSearch"
         />
         <el-button type="primary" icon="Search" @click="handleSearch">查询</el-button>
+        <el-button type="success" icon="Plus" @click="openCreateDialog">新增员工</el-button>
       </div>
     </div>
 
@@ -198,27 +199,37 @@
             </template>
           </el-table-column>
 
-          <el-table-column label="操作" width="102" align="center">
+          <el-table-column label="操作" :width="isCompactTable ? 152 : 168" align="center">
             <template #default="{ row }">
               <span v-if="row.id === userStore.userInfo?.id" class="self-tip">当前账号</span>
-              <el-button
-                v-else-if="row.role !== 'ADMIN'"
-                link
-                type="primary"
-                size="small"
-                @click="handleToggleRole(row, 'ADMIN')"
-              >
-                设为管理员
-              </el-button>
-              <el-button
-                v-else
-                link
-                type="warning"
-                size="small"
-                @click="handleToggleRole(row, 'USER')"
-              >
-                降为员工
-              </el-button>
+              <div v-else class="op-btn-group">
+                <el-button
+                  v-if="row.role !== 'ADMIN'"
+                  link
+                  type="primary"
+                  size="small"
+                  @click="handleToggleRole(row, 'ADMIN')"
+                >
+                  设为管理员
+                </el-button>
+                <el-button
+                  v-else
+                  link
+                  type="warning"
+                  size="small"
+                  @click="handleToggleRole(row, 'USER')"
+                >
+                  降为员工
+                </el-button>
+                <el-button
+                  link
+                  type="info"
+                  size="small"
+                  @click="handleResetPassword(row)"
+                >
+                  重置密码
+                </el-button>
+              </div>
             </template>
           </el-table-column>
         </el-table>
@@ -254,15 +265,70 @@
         <el-button type="warning" :loading="demoteSaving" @click="confirmDemote">确认降级</el-button>
       </template>
     </el-dialog>
+
+    <!-- 管理员新增员工弹窗 -->
+    <el-dialog v-model="createDialogVisible" title="新增企业员工账号" width="480px" align-center>
+      <el-form ref="createFormRef" :model="createForm" :rules="createRules" label-position="top">
+        <div class="create-row-2">
+          <el-form-item label="登录账号" prop="username">
+            <el-input v-model="createForm.username" placeholder="3~32 位字母/数字/下划线" maxlength="32" />
+          </el-form-item>
+          <el-form-item label="真实姓名" prop="nickname">
+            <el-input v-model="createForm.nickname" placeholder="请输入员工姓名" maxlength="64" />
+          </el-form-item>
+        </div>
+        <div class="create-row-2">
+          <el-form-item label="系统角色" prop="role">
+            <el-select v-model="createForm.role" style="width: 100%">
+              <el-option label="普通员工" value="USER" />
+              <el-option label="系统管理员" value="ADMIN" />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="所属部门" prop="department">
+            <el-select
+              v-model="createForm.department"
+              :disabled="createForm.role === 'ADMIN'"
+              :placeholder="createForm.role === 'ADMIN' ? '系统管理' : '选择部门'"
+              style="width: 100%"
+            >
+              <el-option v-if="createForm.role === 'ADMIN'" label="系统管理" value="系统管理" />
+              <el-option v-for="dept in departments" :key="dept" :label="dept" :value="dept" />
+            </el-select>
+          </el-form-item>
+        </div>
+        <div class="create-row-2">
+          <el-form-item label="职务（选填）" prop="jobTitle">
+            <el-input v-model="createForm.jobTitle" placeholder="如：Java开发工程师" maxlength="64" />
+          </el-form-item>
+          <el-form-item label="企业邮箱（选填）" prop="email">
+            <el-input v-model="createForm.email" placeholder="name@knowpulse.local" maxlength="128" />
+          </el-form-item>
+        </div>
+        <el-form-item label="初始登录密码" prop="password">
+          <el-input
+            v-model="createForm.password"
+            type="password"
+            show-password
+            placeholder="6~64 位，须同时包含字母和数字"
+          />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="createDialogVisible = false">取消</el-button>
+        <el-button type="primary" :loading="createSaving" @click="submitCreateUser">确认创建</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup lang="ts">
 import { onMounted, onUnmounted, reactive, ref } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
 import {
+  createUserApi,
   getDepartmentsApi,
   listUsersApi,
+  resetUserPasswordApi,
   updateUserDepartmentApi,
   updateUserJobTitleApi,
   updateUserRoleApi,
@@ -296,6 +362,94 @@ const demoteDialogVisible = ref(false)
 const demoteSaving = ref(false)
 const demoteTarget = ref<UserInfo | null>(null)
 const demoteDepartment = ref('行政部')
+
+const createDialogVisible = ref(false)
+const createSaving = ref(false)
+const createFormRef = ref<FormInstance>()
+const createForm = reactive({
+  username: '',
+  nickname: '',
+  role: 'USER' as 'USER' | 'ADMIN',
+  department: '研发部',
+  jobTitle: '',
+  email: '',
+  password: ''
+})
+
+const createRules: FormRules = {
+  username: [
+    { required: true, message: '请输入登录账号', trigger: 'blur' },
+    { min: 3, max: 32, message: '长度需在 3~32 位之间', trigger: 'blur' },
+    { pattern: /^[A-Za-z0-9_]+$/, message: '仅支持字母、数字和下划线', trigger: 'blur' }
+  ],
+  nickname: [{ required: true, message: '请输入真实姓名', trigger: 'blur' }],
+  email: [{ type: 'email', message: '邮箱格式不正确', trigger: 'blur' }],
+  password: [
+    { required: true, message: '请输入初始密码', trigger: 'blur' },
+    {
+      pattern: /^(?=.*[A-Za-z])(?=.*\d).{6,64}$/,
+      message: '密码需包含字母和数字，长度 6~64 位',
+      trigger: 'blur'
+    }
+  ]
+}
+
+function openCreateDialog() {
+  createForm.username = ''
+  createForm.nickname = ''
+  createForm.role = 'USER'
+  createForm.department = departments.value.includes('研发部') ? '研发部' : (departments.value[0] || '行政部')
+  createForm.jobTitle = ''
+  createForm.email = ''
+  createForm.password = ''
+  createDialogVisible.value = true
+  createFormRef.value?.clearValidate()
+}
+
+async function submitCreateUser() {
+  const valid = await createFormRef.value?.validate().catch(() => false)
+  if (!valid) return
+  createSaving.value = true
+  try {
+    const res = await createUserApi({
+      username: createForm.username.trim(),
+      nickname: createForm.nickname.trim(),
+      role: createForm.role,
+      department: createForm.role === 'ADMIN' ? '系统管理' : createForm.department,
+      jobTitle: createForm.jobTitle.trim() || undefined,
+      email: createForm.email.trim() || undefined,
+      password: createForm.password
+    })
+    ElMessage.success(`已创建员工 ${res.data.nickname}（工号 ${res.data.employeeNo}）`)
+    createDialogVisible.value = false
+    await Promise.all([fetchUsers(), fetchMemberStats()])
+  } finally {
+    createSaving.value = false
+  }
+}
+
+async function handleResetPassword(row: UserInfo) {
+  try {
+    const { value } = await ElMessageBox.prompt(
+      `为「${row.nickname} (${row.employeeNo || row.username})」设置新的登录密码（生效后原登录会话将自动下线）：`,
+      '重置员工密码',
+      {
+        inputPlaceholder: '6~64 位，须同时包含字母和数字',
+        inputType: 'password',
+        confirmButtonText: '确认重置',
+        cancelButtonText: '取消',
+        inputValidator: (val) =>
+          val && /^(?=.*[A-Za-z])(?=.*\d).{6,64}$/.test(val)
+            ? true
+            : '密码长度需在 6~64 位之间，且同时包含字母和数字'
+      }
+    )
+    await resetUserPasswordApi(row.id, value)
+    ElMessage.success(`已重置 ${row.nickname} 的登录密码`)
+  } catch {
+    // 取消或校验失败
+  }
+}
 
 async function fetchMemberStats() {
   try {
@@ -721,6 +875,19 @@ onUnmounted(() => {
 .self-tip {
   font-size: 12px;
   color: var(--kp-text-muted);
+}
+
+.op-btn-group {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.create-row-2 {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 0 14px;
 }
 
 .demote-tip {

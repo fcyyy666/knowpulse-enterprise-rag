@@ -136,6 +136,10 @@ const ACTION_LABELS: Record<string, string> = {
   UPDATE_USER_DEPARTMENT: '调整所属部门',
   UPDATE_USER_ROLE: '变更系统角色',
   UPDATE_USER_JOB_TITLE: '调整员工职务',
+  CREATE_USER: '新增员工账号',
+  RESET_USER_PASSWORD: '重置员工密码',
+  OVERWRITE_DOC: '覆盖更新文档',
+  RESOLVE_FEEDBACK: '处理问答反馈',
   UPDATE_PROFILE: '更新个人资料',
   CHANGE_PASSWORD: '修改密码'
 }

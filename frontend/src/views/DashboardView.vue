@@ -315,9 +315,16 @@
           <div class="fb-detail-label">用户反馈说明</div>
           <div class="fb-detail-box is-comment">{{ activeFeedback.comment }}</div>
         </div>
+        <div v-if="activeFeedback.handleRemark" class="fb-detail-block">
+          <div class="fb-detail-label">管理员处理回复</div>
+          <div class="fb-detail-box is-remark">{{ activeFeedback.handleRemark }}</div>
+        </div>
       </div>
       <template #footer>
         <el-button @click="feedbackDetailVisible = false">关闭</el-button>
+        <el-button plain icon="FolderOpened" @click="goToKnowledgeFromFeedback">
+          前往知识库修订
+        </el-button>
         <el-button
           v-if="activeFeedback && activeFeedback.rating === -1 && activeFeedback.status === 0"
           type="primary"
@@ -332,8 +339,9 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import * as echarts from 'echarts'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   getDashboardOverviewApi,
   getDashboardRankingsApi,
@@ -348,6 +356,7 @@ import {
   type KbDistributionItem
 } from '@/api/dashboard'
 
+const router = useRouter()
 const selectedDays = ref(7)
 const overviewLoading = ref(false)
 const loadingAll = ref(false)
@@ -713,9 +722,33 @@ function handleFeedbackFilter() {
 }
 
 async function handleResolve(row: ChatFeedbackItem) {
-  await resolveAdminFeedbackApi(row.id)
-  ElMessage.success('已标记为已处理')
-  await Promise.all([loadFeedback(), loadOverview()])
+  try {
+    const { value } = await ElMessageBox.prompt(
+      '可填写处理说明（选填，将同步展示在员工「我的反馈进度」中）：',
+      '标记反馈已处理',
+      {
+        inputPlaceholder: '例如：已修订《员工手册》差旅住宿条款并重新生效',
+        confirmButtonText: '确认已处理',
+        cancelButtonText: '取消',
+        inputValidator: (val) => (!val || val.trim().length <= 500 ? true : '处理说明不能超过 500 字')
+      }
+    )
+    const remark = value?.trim() || ''
+    await resolveAdminFeedbackApi(row.id, remark)
+    row.status = 1
+    if (remark) {
+      row.handleRemark = remark
+    }
+    ElMessage.success('已标记为已处理')
+    await Promise.all([loadFeedback(), loadOverview()])
+  } catch {
+    // 取消操作
+  }
+}
+
+function goToKnowledgeFromFeedback() {
+  feedbackDetailVisible.value = false
+  router.push('/admin/knowledge')
 }
 
 async function refreshAll() {

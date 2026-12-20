@@ -18,6 +18,7 @@ public class ChatFeedback {
     private Integer rating;
     private String comment;
     private Integer status;
+    private String handleRemark;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 }

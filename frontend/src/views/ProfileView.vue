@@ -85,8 +85,16 @@
               <el-form-item label="姓名" prop="nickname">
                 <el-input v-model="profileForm.nickname" maxlength="32" />
               </el-form-item>
-              <el-form-item label="职务" prop="jobTitle">
-                <el-input v-model="profileForm.jobTitle" placeholder="例如：高级Java开发工程师" maxlength="64" />
+              <el-form-item label="职务">
+                <el-input
+                  v-model="profileForm.jobTitle"
+                  :disabled="!userStore.isAdmin"
+                  placeholder="例如：高级Java开发工程师"
+                  maxlength="64"
+                />
+                <div v-if="!userStore.isAdmin" class="field-hint">
+                  职务、工号与所属部门由人事或系统管理员统一维护
+                </div>
               </el-form-item>
               <el-form-item label="电子邮箱" prop="email">
                 <el-input v-model="profileForm.email" placeholder="example@company.com" />
@@ -208,7 +216,7 @@
               <el-table-column prop="comment" label="补充说明" min-width="140" show-overflow-tooltip>
                 <template #default="{ row }">{{ row.comment || '-' }}</template>
               </el-table-column>
-              <el-table-column label="处理进度" width="100">
+              <el-table-column label="处理进度" width="96">
                 <template #default="{ row }">
                   <el-tag
                     size="small"
@@ -219,7 +227,12 @@
                   </el-tag>
                 </template>
               </el-table-column>
-              <el-table-column label="提交时间" width="146">
+              <el-table-column label="处理回复" min-width="160" show-overflow-tooltip>
+                <template #default="{ row }">
+                  <span>{{ row.handleRemark || (row.rating === 1 ? '已自动归档' : row.status === 1 ? '管理员已确认处理' : '等待处理') }}</span>
+                </template>
+              </el-table-column>
+              <el-table-column label="提交时间" width="142">
                 <template #default="{ row }">{{ formatDate(row.createdAt) }}</template>
               </el-table-column>
             </el-table>
@@ -731,6 +744,12 @@ onMounted(() => {
   margin-top: 14px;
   display: flex;
   justify-content: flex-end;
+}
+
+.field-hint {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--kp-text-muted);
 }
 
 @media (max-width: 960px) {

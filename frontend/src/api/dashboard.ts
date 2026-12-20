@@ -72,6 +72,7 @@ export interface ChatFeedbackItem {
   rating: number
   comment: string | null
   status: number
+  handleRemark?: string | null
   createdAt: string
 }
 
@@ -113,5 +114,7 @@ export const pageAdminFeedbackApi = (params: {
     }
   })
 
-export const resolveAdminFeedbackApi = (id: number) =>
-  request.put<any, ApiResult<null>>(`/admin/feedback/${id}/resolve`)
+export const resolveAdminFeedbackApi = (id: number, handleRemark?: string) =>
+  request.put<any, ApiResult<null>>(`/admin/feedback/${id}/resolve`, {
+    handleRemark: handleRemark || undefined
+  })

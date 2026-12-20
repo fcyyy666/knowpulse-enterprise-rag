@@ -18,6 +18,7 @@ export interface MyFeedbackItem {
   rating: number
   comment?: string
   status: number
+  handleRemark?: string | null
   createdAt: string
 }
 

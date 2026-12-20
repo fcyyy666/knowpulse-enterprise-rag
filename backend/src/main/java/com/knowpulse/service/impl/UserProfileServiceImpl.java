@@ -68,7 +68,8 @@ public class UserProfileServiceImpl implements UserProfileService {
         SysUser update = new SysUser();
         update.setId(userId);
         update.setNickname(request.getNickname().trim());
-        if (request.getJobTitle() != null) {
+        // 企业组织规范：仅系统管理员可在个人中心调整自身职务，普通员工职务由管理员统一维护
+        if ("ADMIN".equalsIgnoreCase(user.getRole()) && request.getJobTitle() != null) {
             update.setJobTitle(request.getJobTitle().trim());
         }
         update.setEmail(StringUtils.hasText(request.getEmail()) ? request.getEmail().trim() : "");
@@ -134,6 +135,7 @@ public class UserProfileServiceImpl implements UserProfileService {
             vo.setRating(fb.getRating());
             vo.setComment(fb.getComment());
             vo.setStatus(fb.getStatus());
+            vo.setHandleRemark(fb.getHandleRemark());
             vo.setCreatedAt(fb.getCreatedAt());
 
             ChatMessage assistantMsg = chatMessageMapper.selectById(fb.getMessageId());

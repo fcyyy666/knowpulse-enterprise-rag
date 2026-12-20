@@ -84,3 +84,16 @@ export const updateUserRoleApi = (id: number, role: 'ADMIN' | 'USER', department
 
 export const updateUserJobTitleApi = (id: number, jobTitle: string) =>
   request.put<any, ApiResult<null>>(`/admin/users/${id}/job-title`, { jobTitle })
+
+export const createUserApi = (data: {
+  username: string
+  password: string
+  nickname: string
+  department?: string
+  jobTitle?: string
+  email?: string
+  role?: 'ADMIN' | 'USER'
+}) => request.post<any, ApiResult<UserInfo>>('/admin/users', data)
+
+export const resetUserPasswordApi = (id: number, newPassword: string) =>
+  request.put<any, ApiResult<null>>(`/admin/users/${id}/reset-password`, { newPassword })

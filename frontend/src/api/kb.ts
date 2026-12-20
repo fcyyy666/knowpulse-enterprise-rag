@@ -20,6 +20,7 @@ export interface KbBase {
 export interface KbDocument {
   id: number
   kbId: number
+  kbName?: string
   fileName: string
   fileType: string
   fileSize: number
@@ -82,6 +83,12 @@ export const pageDocsApi = (
   kbId: number,
   params: { pageNum: number; pageSize: number; keyword?: string; parseStatus?: string }
 ) => request.get<any, ApiResult<PageResult<KbDocument>>>(`/kb/${kbId}/documents`, { params })
+
+export const searchDocsAcrossKbsApi = (params: {
+  keyword?: string
+  pageNum?: number
+  pageSize?: number
+}) => request.get<any, ApiResult<PageResult<KbDocument>>>('/kb/documents/search', { params })
 
 export const uploadDocApi = (kbId: number, file: File) => {
   const formData = new FormData()

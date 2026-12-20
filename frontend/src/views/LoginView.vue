@@ -131,6 +131,10 @@
             登录工作台
           </el-button>
 
+          <div class="login-helper-tip">
+            忘记密码？请联系企业 IT 或系统管理员重置
+          </div>
+
           <div class="demo-dropdown-wrap">
             <el-dropdown
               trigger="click"
@@ -140,7 +144,7 @@
             >
               <button type="button" class="demo-trigger-btn">
                 <el-icon><Key /></el-icon>
-                <span>演示快捷填充</span>
+                <span>测试账号快捷填充</span>
                 <el-icon><ArrowDown /></el-icon>
               </button>
               <template #dropdown>
@@ -694,6 +698,13 @@ onMounted(() => {
   color: var(--kp-primary);
   font-weight: 600;
   box-shadow: var(--kp-shadow-sm);
+}
+
+.login-helper-tip {
+  margin-top: 12px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--kp-text-muted);
 }
 
 .form-row-2 {

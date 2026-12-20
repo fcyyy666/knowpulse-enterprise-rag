@@ -30,5 +30,9 @@ public interface ChatService {
 
     IPage<ChatFeedbackVO> pageAdminFeedback(long pageNum, long pageSize, Integer rating, Integer status);
 
-    void resolveFeedback(Long id);
+    void resolveFeedback(Long id, String handleRemark);
+
+    default void resolveFeedback(Long id) {
+        resolveFeedback(id, null);
+    }
 }

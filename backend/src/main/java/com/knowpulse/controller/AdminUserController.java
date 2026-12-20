@@ -2,6 +2,8 @@ package com.knowpulse.controller;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.knowpulse.common.Result;
+import com.knowpulse.dto.CreateUserRequest;
+import com.knowpulse.dto.ResetPasswordRequest;
 import com.knowpulse.dto.UpdateUserDepartmentRequest;
 import com.knowpulse.dto.UpdateUserJobTitleRequest;
 import com.knowpulse.dto.UpdateUserRoleRequest;
@@ -16,6 +18,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -39,6 +42,21 @@ public class AdminUserController {
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) String department) {
         return Result.ok(adminUserService.pageUsers(pageNum, pageSize, keyword, department));
+    }
+
+    @Operation(summary = "管理员新增企业员工账号")
+    @PostMapping
+    public Result<UserInfoVO> createUser(@Valid @RequestBody CreateUserRequest request) {
+        return Result.ok(adminUserService.createUser(request, UserContext.getUserId()));
+    }
+
+    @Operation(summary = "管理员重置用户登录密码")
+    @PutMapping("/{id}/reset-password")
+    public Result<Void> resetPassword(
+            @PathVariable Long id,
+            @Valid @RequestBody ResetPasswordRequest request) {
+        adminUserService.resetPassword(id, request.getNewPassword(), UserContext.getUserId());
+        return Result.ok();
     }
 
     @Operation(summary = "启用或禁用用户账号")
