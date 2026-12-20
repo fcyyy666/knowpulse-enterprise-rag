@@ -1,0 +1,105 @@
+:root {
+  --kp-canvas: #f8fafc;
+  --kp-surface: #ffffff;
+  --kp-border: #e2e8f0;
+  --kp-border-light: #f1f5f9;
+  --kp-primary: #2563eb;
+  --kp-primary-hover: #1d4ed8;
+  --kp-primary-soft: #eff6ff;
+  --kp-text-primary: #0f172a;
+  --kp-text-secondary: #475569;
+  --kp-text-muted: #94a3b8;
+  --kp-success: #10b981;
+  --kp-shadow-sm: 0 1px 2px 0 rgba(15, 23, 42, 0.04);
+  --kp-shadow-md: 0 8px 24px -8px rgba(15, 23, 42, 0.08);
+  --kp-radius-md: 10px;
+  --kp-radius-lg: 14px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC',
+    'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+  background-color: var(--kp-canvas);
+  color: var(--kp-text-primary);
+  -webkit-font-smoothing: antialiased;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.kp-card {
+  background: var(--kp-surface);
+  border: 1px solid var(--kp-border);
+  border-radius: var(--kp-radius-lg);
+  box-shadow: var(--kp-shadow-sm);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.kp-page {
+  padding: 24px;
+  height: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.kp-page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+  flex-wrap: wrap;
+  margin-bottom: 20px;
+}
+
+@media (max-width: 1080px) {
+  .kp-page-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+  }
+}
+
+.kp-page-title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--kp-text-primary);
+}
+
+.kp-page-subtitle {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--kp-text-secondary);
+}
+
+/* Element Plus light SaaS refinement */
+.el-button--primary {
+  --el-button-bg-color: var(--kp-primary);
+  --el-button-border-color: var(--kp-primary);
+  --el-button-hover-bg-color: var(--kp-primary-hover);
+  --el-button-hover-border-color: var(--kp-primary-hover);
+}
