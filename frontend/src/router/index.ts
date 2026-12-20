@@ -77,7 +77,7 @@ router.beforeEach(async (to) => {
     try {
       await userStore.refreshProfile()
     } catch {
-      userStore.logout()
+      await userStore.logout(false)
       return '/login'
     }
   }

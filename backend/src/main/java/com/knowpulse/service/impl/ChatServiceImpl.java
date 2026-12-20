@@ -529,6 +529,7 @@ public class ChatServiceImpl implements ChatService {
                 new LambdaQueryWrapper<ChatFeedback>()
                         .eq(ChatFeedback::getMessageId, messageId)
                         .eq(ChatFeedback::getUserId, userId));
+        int initialStatus = Integer.valueOf(1).equals(req.getRating()) ? 1 : 0;
         if (existing == null) {
             ChatFeedback fb = new ChatFeedback();
             fb.setMessageId(messageId);
@@ -536,14 +537,14 @@ public class ChatServiceImpl implements ChatService {
             fb.setUserId(userId);
             fb.setRating(req.getRating());
             fb.setComment(req.getComment() == null ? null : req.getComment().trim());
-            fb.setStatus(0);
+            fb.setStatus(initialStatus);
             fb.setCreatedAt(LocalDateTime.now());
             fb.setUpdatedAt(LocalDateTime.now());
             chatFeedbackMapper.insert(fb);
         } else {
             existing.setRating(req.getRating());
             existing.setComment(req.getComment() == null ? null : req.getComment().trim());
-            existing.setStatus(0);
+            existing.setStatus(initialStatus);
             existing.setUpdatedAt(LocalDateTime.now());
             chatFeedbackMapper.updateById(existing);
         }
@@ -555,6 +556,7 @@ public class ChatServiceImpl implements ChatService {
         LambdaQueryWrapper<ChatFeedback> qw = new LambdaQueryWrapper<ChatFeedback>()
                 .eq(rating != null, ChatFeedback::getRating, rating)
                 .eq(status != null, ChatFeedback::getStatus, status)
+                .eq(Integer.valueOf(0).equals(status) && rating == null, ChatFeedback::getRating, -1)
                 .orderByDesc(ChatFeedback::getCreatedAt)
                 .orderByDesc(ChatFeedback::getId);
         IPage<ChatFeedback> result = chatFeedbackMapper.selectPage(page, qw);

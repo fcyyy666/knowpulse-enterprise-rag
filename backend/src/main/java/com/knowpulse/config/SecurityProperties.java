@@ -12,4 +12,5 @@ public class SecurityProperties {
     private int captchaTtlSeconds = 120;
     private int maxLoginFailures = 5;
     private int lockoutMinutes = 15;
+    private String adminInviteCode = "KP-ADMIN-2026";
 }

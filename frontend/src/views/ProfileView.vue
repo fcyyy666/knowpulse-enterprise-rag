@@ -23,12 +23,17 @@
             <el-tag v-if="userStore.userInfo?.department" size="small" type="success" effect="plain">
               {{ userStore.userInfo.department }}
             </el-tag>
+            <el-tag v-if="userStore.userInfo?.jobTitle" size="small" type="warning" effect="plain">
+              {{ userStore.userInfo.jobTitle }}
+            </el-tag>
           </div>
           <div class="hero-meta">
+            <span v-if="userStore.userInfo?.employeeNo">工号：{{ userStore.userInfo.employeeNo }}</span>
+            <span v-if="userStore.userInfo?.employeeNo">·</span>
             <span>账号：{{ userStore.userInfo?.username }}</span>
             <span>·</span>
             <span>邮箱：{{ userStore.userInfo?.email || '未设置' }}</span>
-            <span v-if="userStore.userInfo?.createdAt">· 注册于 {{ formatDate(userStore.userInfo.createdAt) }}</span>
+            <span v-if="userStore.userInfo?.createdAt">· 入职/注册于 {{ formatDate(userStore.userInfo.createdAt) }}</span>
           </div>
         </div>
       </div>
@@ -68,14 +73,20 @@
               :rules="profileRules"
               label-position="top"
             >
-              <el-form-item label="登录用户名">
+              <el-form-item label="员工工号">
+                <el-input :model-value="userStore.userInfo?.employeeNo || '-'" disabled />
+              </el-form-item>
+              <el-form-item label="登录账号">
                 <el-input :model-value="userStore.userInfo?.username" disabled />
               </el-form-item>
               <el-form-item label="所属部门">
                 <el-input :model-value="userStore.userInfo?.department || '行政部'" disabled />
               </el-form-item>
-              <el-form-item label="姓名 / 昵称" prop="nickname">
+              <el-form-item label="姓名" prop="nickname">
                 <el-input v-model="profileForm.nickname" maxlength="32" />
+              </el-form-item>
+              <el-form-item label="职务" prop="jobTitle">
+                <el-input v-model="profileForm.jobTitle" placeholder="例如：高级Java开发工程师" maxlength="64" />
               </el-form-item>
               <el-form-item label="电子邮箱" prop="email">
                 <el-input v-model="profileForm.email" placeholder="example@company.com" />
@@ -199,8 +210,12 @@
               </el-table-column>
               <el-table-column label="处理进度" width="100">
                 <template #default="{ row }">
-                  <el-tag size="small" :type="row.status === 1 ? 'success' : 'warning'" effect="plain">
-                    {{ row.status === 1 ? '已处理' : '待处理' }}
+                  <el-tag
+                    size="small"
+                    :type="row.rating === 1 || row.status === 1 ? 'success' : 'warning'"
+                    effect="plain"
+                  >
+                    {{ row.rating === 1 ? '已归档' : row.status === 1 ? '已处理' : '待处理' }}
                   </el-tag>
                 </template>
               </el-table-column>
@@ -278,6 +293,7 @@ const profileFormRef = ref<FormInstance>()
 const profileSaving = ref(false)
 const profileForm = reactive({
   nickname: userStore.userInfo?.nickname || '',
+  jobTitle: userStore.userInfo?.jobTitle || '',
   email: userStore.userInfo?.email || ''
 })
 
@@ -295,7 +311,7 @@ function confirmAvatarChange() {
   ElMessage.success('头像已更新')
 }
 const profileRules: FormRules = {
-  nickname: [{ required: true, message: '请输入姓名或昵称', trigger: 'blur' }],
+  nickname: [{ required: true, message: '请输入姓名', trigger: 'blur' }],
   email: [{ type: 'email', message: '邮箱格式不正确', trigger: 'blur' }]
 }
 
@@ -374,6 +390,7 @@ async function handleSaveProfile() {
   try {
     await updateProfileApi({
       nickname: profileForm.nickname,
+      jobTitle: profileForm.jobTitle.trim() || undefined,
       email: profileForm.email || undefined
     })
     await userStore.refreshProfile()
@@ -394,7 +411,7 @@ async function handleChangePassword() {
       newPassword: pwdForm.newPassword
     })
     ElMessage.success('密码修改成功，请使用新密码重新登录')
-    userStore.logout()
+    await userStore.logout(false)
     router.push('/login')
   } finally {
     pwdSaving.value = false

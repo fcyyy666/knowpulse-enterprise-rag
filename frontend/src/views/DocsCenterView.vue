@@ -219,6 +219,12 @@ function resolveIcon(icon?: string) {
     Notebook: 'Notebook',
     cpu: 'Cpu',
     Cpu: 'Cpu',
+    user: 'User',
+    User: 'User',
+    wallet: 'Wallet',
+    Wallet: 'Wallet',
+    lock: 'Lock',
+    Lock: 'Lock',
     document: 'Document',
     Document: 'Document'
   }

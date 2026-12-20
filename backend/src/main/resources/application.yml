@@ -96,3 +96,9 @@ knowpulse:
     captcha-ttl-seconds: 120
     max-login-failures: 5
     lockout-minutes: 15
+    admin-invite-code: ${ADMIN_INVITE_CODE:KP-ADMIN-2026}
+  seed:
+    sample-docs-enabled: ${KNOWPULSE_SEED_SAMPLE_DOCS:true}
+    sample-docs-dir: ${KNOWPULSE_SEED_SAMPLE_DOCS_DIR:}
+    run-once: false
+    force-reparse: false

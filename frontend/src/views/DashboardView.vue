@@ -213,43 +213,48 @@
 
       <div class="table-scroll">
         <el-table v-loading="feedbackLoading" :data="feedbackList" stripe style="width: 100%">
-          <el-table-column prop="username" label="用户" width="110" show-overflow-tooltip />
-          <el-table-column prop="question" label="用户提问" min-width="170" show-overflow-tooltip />
-          <el-table-column label="助手回答摘要" min-width="210" show-overflow-tooltip>
+          <el-table-column prop="username" label="用户" width="104" show-overflow-tooltip />
+          <el-table-column prop="question" label="用户提问" min-width="150" show-overflow-tooltip />
+          <el-table-column v-if="!isCompactTable" label="助手回答摘要" min-width="200" show-overflow-tooltip>
             <template #default="{ row }">
               <span>{{ stripMarkdown(row.answerExcerpt) }}</span>
             </template>
           </el-table-column>
-          <el-table-column label="评价" width="88" align="center">
+          <el-table-column label="评价" width="84" align="center">
             <template #default="{ row }">
               <el-tag :type="row.rating === 1 ? 'success' : 'danger'" size="small" effect="light">
                 {{ row.rating === 1 ? '有帮助' : '需改进' }}
               </el-tag>
             </template>
           </el-table-column>
-          <el-table-column label="反馈说明" min-width="140" show-overflow-tooltip>
+          <el-table-column v-if="!isCompactTable" label="反馈说明" min-width="130" show-overflow-tooltip>
             <template #default="{ row }">
               <span class="comment-text">{{ row.comment || '—' }}</span>
             </template>
           </el-table-column>
-          <el-table-column label="状态" width="88" align="center">
+          <el-table-column label="状态" width="82" align="center">
             <template #default="{ row }">
-              <el-tag :type="row.status === 1 ? 'info' : 'warning'" size="small" effect="plain">
-                {{ row.status === 1 ? '已处理' : '待处理' }}
+              <el-tag
+                :type="row.rating === 1 ? 'success' : row.status === 1 ? 'info' : 'warning'"
+                size="small"
+                effect="plain"
+              >
+                {{ row.rating === 1 ? '已归档' : row.status === 1 ? '已处理' : '待处理' }}
               </el-tag>
             </template>
           </el-table-column>
-          <el-table-column label="时间" width="144">
+          <el-table-column v-if="!isCompactTable" label="时间" width="142">
             <template #default="{ row }">{{ formatDate(row.createdAt) }}</template>
           </el-table-column>
-          <el-table-column label="操作" width="168" align="center">
+          <el-table-column label="操作" width="154" align="center">
             <template #default="{ row }">
               <div class="fb-actions">
                 <el-button link type="primary" size="small" @click="openFeedbackDetail(row)">
                   查看
                 </el-button>
+                <span v-if="row.rating === 1" class="resolved-text">无需处理</span>
                 <el-button
-                  v-if="row.status === 0"
+                  v-else-if="row.status === 0"
                   type="primary"
                   plain
                   size="small"
@@ -286,8 +291,12 @@
           <el-tag :type="activeFeedback.rating === 1 ? 'success' : 'danger'" size="small" effect="light">
             {{ activeFeedback.rating === 1 ? '有帮助' : '需改进' }}
           </el-tag>
-          <el-tag :type="activeFeedback.status === 1 ? 'info' : 'warning'" size="small" effect="plain">
-            {{ activeFeedback.status === 1 ? '已处理' : '待处理' }}
+          <el-tag
+            :type="activeFeedback.rating === 1 ? 'success' : activeFeedback.status === 1 ? 'info' : 'warning'"
+            size="small"
+            effect="plain"
+          >
+            {{ activeFeedback.rating === 1 ? '已归档' : activeFeedback.status === 1 ? '已处理' : '待处理' }}
           </el-tag>
         </div>
         <div class="fb-detail-block">
@@ -306,7 +315,7 @@
       <template #footer>
         <el-button @click="feedbackDetailVisible = false">关闭</el-button>
         <el-button
-          v-if="activeFeedback && activeFeedback.status === 0"
+          v-if="activeFeedback && activeFeedback.rating === -1 && activeFeedback.status === 0"
           type="primary"
           @click="handleResolveFromDetail"
         >
@@ -338,6 +347,7 @@ import {
 const selectedDays = ref(7)
 const overviewLoading = ref(false)
 const loadingAll = ref(false)
+const isCompactTable = ref(window.innerWidth <= 1024)
 
 const overview = reactive<DashboardOverview>({
   totalKbs: 0,
@@ -524,19 +534,19 @@ function renderKbChart() {
         `${params.name}<br/>切片数：<b>${params.value}</b> (${params.percent}%)<br/>文档数：${params.data.docCount} 篇`
     },
     legend: {
-      bottom: 4,
+      bottom: 0,
       type: 'plain',
-      itemGap: 14,
-      itemWidth: 12,
+      itemGap: 10,
+      itemWidth: 10,
       itemHeight: 8,
-      textStyle: { color: '#475569', fontSize: 12 }
+      textStyle: { color: '#475569', fontSize: 11.5 }
     },
     series: [
       {
         name: '知识切片占比',
         type: 'pie',
-        radius: ['44%', '68%'],
-        center: ['50%', '42%'],
+        radius: ['38%', '58%'],
+        center: ['50%', '35%'],
         avoidLabelOverlap: true,
         itemStyle: { borderRadius: 6, borderColor: '#fff', borderWidth: 2 },
         label: { show: false },
@@ -625,6 +635,7 @@ function resizeAllCharts() {
 }
 
 function scheduleResizeCharts() {
+  isCompactTable.value = window.innerWidth <= 1024
   if (resizeRafId !== null) {
     cancelAnimationFrame(resizeRafId)
   }

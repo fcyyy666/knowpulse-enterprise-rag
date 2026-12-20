@@ -131,26 +131,38 @@
             登录工作台
           </el-button>
 
-          <div class="demo-box">
-            <div class="demo-title">预置演示账号（点击快速填充用户名与密码）</div>
-            <div class="demo-grid">
-              <button type="button" class="demo-pill" @click="fillDemo('admin', 'admin123')">
-                <span class="demo-role">系统管理员 · 全局权限</span>
-                <span class="demo-cred">admin / admin123</span>
+          <div class="demo-dropdown-wrap">
+            <el-dropdown
+              trigger="click"
+              placement="top"
+              popper-class="kp-demo-popper"
+              @command="handleDemoCommand"
+            >
+              <button type="button" class="demo-trigger-btn">
+                <el-icon><Key /></el-icon>
+                <span>演示快捷填充</span>
+                <el-icon><ArrowDown /></el-icon>
               </button>
-              <button type="button" class="demo-pill" @click="fillDemo('employee', '123456')">
-                <span class="demo-role">行政员工 · 行政部</span>
-                <span class="demo-cred">employee / 123456</span>
-              </button>
-              <button type="button" class="demo-pill" @click="fillDemo('dev_li', 'dev123456')">
-                <span class="demo-role">研发员工 · 研发部</span>
-                <span class="demo-cred">dev_li / dev123456</span>
-              </button>
-              <button type="button" class="demo-pill" @click="fillDemo('hr_wang', 'hr123456')">
-                <span class="demo-role">人事员工 · 人事部</span>
-                <span class="demo-cred">hr_wang / hr123456</span>
-              </button>
-            </div>
+              <template #dropdown>
+                <el-dropdown-menu class="demo-dropdown-menu">
+                  <template v-for="(group, gIdx) in DEMO_ACCOUNT_GROUPS" :key="group.dept">
+                    <el-dropdown-item disabled :divided="gIdx > 0" class="demo-group-label">
+                      {{ group.dept }}
+                    </el-dropdown-item>
+                    <el-dropdown-item
+                      v-for="item in group.accounts"
+                      :key="item.username"
+                      :command="item.username"
+                    >
+                      <div class="demo-menu-row">
+                        <span class="demo-menu-name">{{ item.label }}</span>
+                        <span class="demo-menu-id">{{ item.username }}</span>
+                      </div>
+                    </el-dropdown-item>
+                  </template>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
           </div>
         </el-form>
 
@@ -187,26 +199,62 @@
             />
           </el-form-item>
           <div class="form-row-2">
-            <el-form-item label="姓名/昵称" prop="nickname">
+            <el-form-item label="姓名" prop="nickname">
               <el-input
                 v-model="registerForm.nickname"
-                placeholder="真实姓名或昵称"
+                placeholder="请输入真实姓名"
                 prefix-icon="Postcard"
                 @input="registerFormRef?.clearValidate('nickname')"
               />
             </el-form-item>
             <el-form-item label="所属部门" prop="department">
-              <el-select v-model="registerForm.department" placeholder="选择部门" style="width: 100%">
+              <el-select
+                v-model="registerForm.department"
+                :placeholder="registerForm.useAdminInvite ? '系统管理（全局）' : '选择部门'"
+                :disabled="registerForm.useAdminInvite"
+                style="width: 100%"
+              >
+                <el-option v-if="registerForm.useAdminInvite" label="系统管理" value="系统管理" />
                 <el-option v-for="dept in departments" :key="dept" :label="dept" :value="dept" />
               </el-select>
             </el-form-item>
           </div>
-          <el-form-item label="邮箱（选填）" prop="email">
+          <div class="form-row-2">
+            <el-form-item label="职务（选填）" prop="jobTitle">
+              <el-input
+                v-model="registerForm.jobTitle"
+                placeholder="如：Java工程师"
+                prefix-icon="Briefcase"
+                maxlength="64"
+              />
+            </el-form-item>
+            <el-form-item label="邮箱（选填）" prop="email">
+              <el-input
+                v-model="registerForm.email"
+                placeholder="name@company.com"
+                prefix-icon="Message"
+                @input="registerFormRef?.clearValidate('email')"
+              />
+            </el-form-item>
+          </div>
+          <div class="invite-toggle-row">
+            <el-checkbox v-model="registerForm.useAdminInvite" @change="handleAdminInviteToggle">
+              我有管理员邀请码（受限授权注册）
+            </el-checkbox>
+          </div>
+          <el-form-item
+            v-if="registerForm.useAdminInvite"
+            label="管理员邀请码"
+            prop="adminInviteCode"
+            :required="registerForm.useAdminInvite"
+          >
             <el-input
-              v-model="registerForm.email"
-              placeholder="example@company.com"
-              prefix-icon="Message"
-              @input="registerFormRef?.clearValidate('email')"
+              v-model="registerForm.adminInviteCode"
+              type="password"
+              show-password
+              placeholder="请输入运维/系统管理员发放的邀请码"
+              prefix-icon="Key"
+              @input="registerFormRef?.clearValidate('adminInviteCode')"
             />
           </el-form-item>
           <el-form-item label="密码" prop="password">
@@ -288,11 +336,59 @@ const registerForm = reactive({
   avatarId: PRESET_AVATARS[1].id,
   username: '',
   nickname: '',
+  jobTitle: '',
   department: '行政部',
   email: '',
   password: '',
+  useAdminInvite: false,
+  adminInviteCode: '',
   captchaCode: ''
 })
+
+interface DemoAccountItem {
+  username: string
+  password: string
+  label: string
+}
+
+const DEMO_ACCOUNT_GROUPS: Array<{ dept: string; accounts: DemoAccountItem[] }> = [
+  {
+    dept: '系统管理',
+    accounts: [{ username: 'admin', password: 'admin123', label: '系统管理员 · 平台超级管理员' }]
+  },
+  {
+    dept: '研发部',
+    accounts: [
+      { username: 'dev_li', password: 'dev123456', label: '李华 · 高级Java开发工程师' },
+      { username: 'dev_chen', password: 'dev123456', label: '陈涛 · Java架构师' }
+    ]
+  },
+  {
+    dept: '人事部',
+    accounts: [
+      { username: 'hr_wang', password: 'hr123456', label: '王芳 · 资深HRBP' },
+      { username: 'hr_lin', password: 'hr123456', label: '林悦 · 招聘经理' }
+    ]
+  },
+  {
+    dept: '财务部',
+    accounts: [
+      { username: 'fin_zhao', password: 'fin123456', label: '赵敏 · 财务经理' },
+      { username: 'fin_qian', password: 'fin123456', label: '钱程 · 费用会计' }
+    ]
+  },
+  {
+    dept: '行政部',
+    accounts: [
+      { username: 'employee', password: '123456', label: '张明 · 行政专员' },
+      { username: 'adm_zhou', password: 'adm123456', label: '周琳 · 行政主管' }
+    ]
+  },
+  {
+    dept: '异常管控测试',
+    accounts: [{ username: 'hr_sun_left', password: 'hr123456', label: '孙强 · 已禁用离职账号' }]
+  }
+]
 
 const loginRules: FormRules = {
   username: [{ required: true, message: '请输入用户名', trigger: ['blur', 'change'] }],
@@ -305,7 +401,7 @@ const registerRules: FormRules = {
     { required: true, message: '请输入用户名', trigger: 'blur' },
     { min: 3, max: 32, message: '长度需在 3~32 位之间', trigger: 'blur' }
   ],
-  nickname: [{ required: true, message: '请输入姓名或昵称', trigger: 'blur' }],
+  nickname: [{ required: true, message: '请输入真实姓名', trigger: 'blur' }],
   department: [{ required: true, message: '请选择所属部门', trigger: 'change' }],
   email: [{ type: 'email', message: '邮箱格式不正确', trigger: 'blur' }],
   password: [
@@ -313,6 +409,18 @@ const registerRules: FormRules = {
     {
       pattern: /^(?=.*[A-Za-z])(?=.*\d).{6,64}$/,
       message: '密码需包含字母和数字，长度 6~64 位',
+      trigger: 'blur'
+    }
+  ],
+  adminInviteCode: [
+    {
+      validator: (_rule, value, callback) => {
+        if (registerForm.useAdminInvite && !String(value || '').trim()) {
+          callback(new Error('请输入管理员邀请码'))
+        } else {
+          callback()
+        }
+      },
       trigger: 'blur'
     }
   ],
@@ -356,13 +464,36 @@ function switchMode(nextMode: 'login' | 'register') {
   loadCaptcha()
 }
 
-function fillDemo(username: string, password: string) {
+function fillDemo(username: string, password: string, label?: string) {
   loginForm.username = username
   loginForm.password = password
+  if (label) {
+    ElMessage.info(`已填充「${label}」，请输入图形验证码登录`)
+  }
   nextTick(() => {
     loginFormRef.value?.clearValidate(['username', 'password'])
     loginCaptchaInputRef.value?.focus?.()
   })
+}
+
+function handleDemoCommand(username: string) {
+  for (const group of DEMO_ACCOUNT_GROUPS) {
+    const found = group.accounts.find((a) => a.username === username)
+    if (found) {
+      fillDemo(found.username, found.password, found.label)
+      return
+    }
+  }
+}
+
+function handleAdminInviteToggle(checked: string | number | boolean) {
+  if (Boolean(checked)) {
+    registerForm.department = '系统管理'
+  } else {
+    registerForm.adminInviteCode = ''
+    registerForm.department = departments.value[0] || '行政部'
+    registerFormRef.value?.clearValidate('adminInviteCode')
+  }
 }
 
 async function handleLogin() {
@@ -397,9 +528,13 @@ async function handleRegister() {
     const res = await registerApi({
       username: registerForm.username,
       nickname: registerForm.nickname,
-      department: registerForm.department,
+      jobTitle: registerForm.jobTitle.trim() || undefined,
+      department: registerForm.useAdminInvite ? undefined : registerForm.department,
       password: registerForm.password,
       email: registerForm.email || undefined,
+      adminInviteCode: registerForm.useAdminInvite
+        ? registerForm.adminInviteCode.trim()
+        : undefined,
       captchaKey: captchaKey.value,
       captchaCode: registerForm.captchaCode
     })
@@ -623,6 +758,81 @@ onMounted(() => {
   display: block;
 }
 
+.invite-toggle-row {
+  margin-bottom: 12px;
+}
+
+.demo-dropdown-wrap {
+  margin-top: 14px;
+  display: flex;
+  justify-content: center;
+}
+
+.demo-trigger-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--kp-text-muted);
+  font-size: 12px;
+  cursor: pointer;
+  transition: color 0.15s ease, background-color 0.15s ease;
+}
+
+.demo-trigger-btn:hover {
+  color: var(--kp-primary);
+  background: var(--kp-primary-soft);
+}
+
+.demo-dropdown-menu {
+  min-width: 248px;
+  max-height: 360px;
+  overflow-y: auto;
+  background: #ffffff;
+}
+
+:global(.kp-demo-popper) {
+  background: #ffffff !important;
+  border: 1px solid #e2e8f0 !important;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.16) !important;
+  opacity: 1 !important;
+}
+
+:global(.kp-demo-popper .el-dropdown-menu) {
+  background: #ffffff !important;
+}
+
+:deep(.demo-group-label) {
+  font-size: 11px !important;
+  font-weight: 600;
+  color: var(--kp-text-muted) !important;
+  padding-top: 6px !important;
+  padding-bottom: 2px !important;
+  cursor: default !important;
+}
+
+.demo-menu-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.demo-menu-name {
+  font-size: 12.5px;
+  color: var(--kp-text-primary);
+}
+
+.demo-menu-id {
+  font-size: 11.5px;
+  color: var(--kp-text-muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
 .captcha-loading {
   font-size: 12px;
   color: var(--kp-text-muted);
@@ -640,62 +850,6 @@ onMounted(() => {
   height: 42px;
   font-weight: 600;
   border-radius: 10px;
-}
-
-.demo-box {
-  margin-top: 18px;
-  padding: 12px;
-  border-radius: 10px;
-  background: var(--kp-canvas);
-  border: 1px dashed var(--kp-border);
-}
-
-.demo-title {
-  font-size: 12px;
-  color: var(--kp-text-muted);
-  margin-bottom: 8px;
-}
-
-.demo-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
-}
-
-.demo-pill {
-  border: 1px solid var(--kp-border);
-  background: #ffffff;
-  color: var(--kp-text-secondary);
-  padding: 7px 9px;
-  border-radius: 8px;
-  font-size: 12px;
-  text-align: left;
-  cursor: pointer;
-  transition: all 0.15s ease;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.demo-role {
-  font-weight: 600;
-  color: var(--kp-text-primary);
-  font-size: 11px;
-}
-
-.demo-cred {
-  font-size: 11px;
-  color: var(--kp-text-secondary);
-}
-
-.demo-pill:hover {
-  border-color: var(--kp-primary);
-  background: var(--kp-primary-soft);
-}
-
-.demo-pill:hover .demo-role,
-.demo-pill:hover .demo-cred {
-  color: var(--kp-primary);
 }
 
 @media (max-width: 860px) {

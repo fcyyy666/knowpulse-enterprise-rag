@@ -10,4 +10,8 @@ public interface AdminUserService {
     void updateStatus(Long targetUserId, Integer status, Long operatorId);
 
     void updateDepartment(Long targetUserId, String department, Long operatorId);
+
+    void updateRole(Long targetUserId, String role, String department, Long operatorId);
+
+    void updateJobTitle(Long targetUserId, String jobTitle, Long operatorId);
 }

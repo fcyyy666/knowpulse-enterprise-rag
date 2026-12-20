@@ -3,6 +3,8 @@ package com.knowpulse.controller;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.knowpulse.common.Result;
 import com.knowpulse.dto.UpdateUserDepartmentRequest;
+import com.knowpulse.dto.UpdateUserJobTitleRequest;
+import com.knowpulse.dto.UpdateUserRoleRequest;
 import com.knowpulse.dto.UpdateUserStatusRequest;
 import com.knowpulse.dto.UserInfoVO;
 import com.knowpulse.security.RequireAdmin;
@@ -54,6 +56,24 @@ public class AdminUserController {
             @PathVariable Long id,
             @Valid @RequestBody UpdateUserDepartmentRequest request) {
         adminUserService.updateDepartment(id, request.getDepartment(), UserContext.getUserId());
+        return Result.ok();
+    }
+
+    @Operation(summary = "变更用户角色（管理员提权或降权）")
+    @PutMapping("/{id}/role")
+    public Result<Void> updateRole(
+            @PathVariable Long id,
+            @Valid @RequestBody UpdateUserRoleRequest request) {
+        adminUserService.updateRole(id, request.getRole(), request.getDepartment(), UserContext.getUserId());
+        return Result.ok();
+    }
+
+    @Operation(summary = "调整员工职务")
+    @PutMapping("/{id}/job-title")
+    public Result<Void> updateJobTitle(
+            @PathVariable Long id,
+            @Valid @RequestBody UpdateUserJobTitleRequest request) {
+        adminUserService.updateJobTitle(id, request.getJobTitle(), UserContext.getUserId());
         return Result.ok();
     }
 }

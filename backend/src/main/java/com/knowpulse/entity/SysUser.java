@@ -12,9 +12,11 @@ import java.time.LocalDateTime;
 public class SysUser {
     @TableId(type = IdType.AUTO)
     private Long id;
+    private String employeeNo;
     private String username;
     private String passwordHash;
     private String nickname;
+    private String jobTitle;
     private String email;
     private String role;
     private String department;

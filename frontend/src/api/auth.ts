@@ -2,8 +2,10 @@ import request, { type ApiResult } from '@/utils/request'
 
 export interface UserInfo {
   id: number
+  employeeNo?: string
   username: string
   nickname: string
+  jobTitle?: string
   email?: string
   role: 'ADMIN' | 'USER'
   department?: string
@@ -46,14 +48,20 @@ export const registerApi = (data: {
   username: string
   password: string
   nickname: string
+  jobTitle?: string
   department?: string
   email?: string
+  adminInviteCode?: string
   captchaKey?: string
   captchaCode?: string
 }) => request.post<any, ApiResult<AuthResponse>>('/auth/register', data)
 
-export const logoutApi = () =>
-  request.post<any, ApiResult<null>>('/auth/logout')
+export const logoutApi = (token?: string) =>
+  request.post<any, ApiResult<null>>(
+    '/auth/logout',
+    null,
+    token ? { headers: { Authorization: `Bearer ${token}` } } : undefined
+  )
 
 export const getMeApi = () =>
   request.get<any, ApiResult<UserInfo>>('/auth/me')
@@ -70,3 +78,9 @@ export const updateUserStatusApi = (id: number, status: number) =>
 
 export const updateUserDepartmentApi = (id: number, department: string) =>
   request.put<any, ApiResult<null>>(`/admin/users/${id}/department`, { department })
+
+export const updateUserRoleApi = (id: number, role: 'ADMIN' | 'USER', department?: string) =>
+  request.put<any, ApiResult<null>>(`/admin/users/${id}/role`, { role, department })
+
+export const updateUserJobTitleApi = (id: number, jobTitle: string) =>
+  request.put<any, ApiResult<null>>(`/admin/users/${id}/job-title`, { jobTitle })

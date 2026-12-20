@@ -11,8 +11,10 @@ import java.time.LocalDateTime;
 @AllArgsConstructor
 public class UserInfoVO {
     private Long id;
+    private String employeeNo;
     private String username;
     private String nickname;
+    private String jobTitle;
     private String email;
     private String role;
     private String department;

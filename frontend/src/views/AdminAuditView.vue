@@ -35,24 +35,24 @@
 
     <div class="table-card">
       <div class="table-scroll">
-        <el-table :data="records" v-loading="loading" stripe style="width: 100%; min-width: 820px">
-          <el-table-column label="时间" width="146">
+        <el-table :data="records" v-loading="loading" stripe style="width: 100%">
+          <el-table-column label="时间" width="140">
             <template #default="{ row }">{{ formatDateTime(row.createdAt) }}</template>
           </el-table-column>
-          <el-table-column prop="username" label="操作人" width="120" show-overflow-tooltip>
+          <el-table-column prop="username" label="操作人" width="108" show-overflow-tooltip>
             <template #default="{ row }">{{ row.username || '匿名' }}</template>
           </el-table-column>
-          <el-table-column prop="module" label="模块" width="96">
+          <el-table-column prop="module" label="模块" width="84">
             <template #default="{ row }">
               <el-tag size="small" effect="plain">{{ row.module }}</el-tag>
             </template>
           </el-table-column>
-          <el-table-column prop="action" label="动作" width="160" show-overflow-tooltip />
-          <el-table-column prop="detail" label="详情" min-width="220" show-overflow-tooltip />
-          <el-table-column label="IP 地址" width="142" show-overflow-tooltip>
+          <el-table-column v-if="!isCompactTable" prop="action" label="动作" width="160" show-overflow-tooltip />
+          <el-table-column prop="detail" label="详情" min-width="180" show-overflow-tooltip />
+          <el-table-column v-if="!isCompactTable" label="IP 地址" width="142" show-overflow-tooltip>
             <template #default="{ row }">{{ formatIp(row.ip) }}</template>
           </el-table-column>
-          <el-table-column label="状态" width="96">
+          <el-table-column label="状态" width="76" align="center">
             <template #default="{ row }">
               <el-tag size="small" :type="row.success === 1 ? 'success' : 'danger'">
                 {{ row.success === 1 ? '成功' : '失败' }}
@@ -78,10 +78,11 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { onMounted, onUnmounted, reactive, ref } from 'vue'
 import { listAuditLogsApi, type AuditLogItem } from '@/api/audit'
 
 const loading = ref(false)
+const isCompactTable = ref(window.innerWidth <= 1024)
 const records = ref<AuditLogItem[]>([])
 const total = ref(0)
 const pageNum = ref(1)
@@ -138,7 +139,19 @@ function resetFilters() {
   handleSearch()
 }
 
-onMounted(fetchLogs)
+function updateCompactState() {
+  isCompactTable.value = window.innerWidth <= 1024
+}
+
+onMounted(() => {
+  updateCompactState()
+  window.addEventListener('resize', updateCompactState)
+  fetchLogs()
+})
+
+onUnmounted(() => {
+  window.removeEventListener('resize', updateCompactState)
+})
 </script>
 
 <style scoped>

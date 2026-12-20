@@ -199,9 +199,12 @@
           <el-input v-model="kbForm.name" placeholder="例如：产品售后 FAQ 库" maxlength="100" />
         </el-form-item>
         <el-form-item label="图标">
-          <el-radio-group v-model="kbForm.icon">
+          <el-radio-group v-model="kbForm.icon" class="icon-radio-group">
             <el-radio-button value="Notebook">手册</el-radio-button>
             <el-radio-button value="Cpu">研发</el-radio-button>
+            <el-radio-button value="User">人事</el-radio-button>
+            <el-radio-button value="Wallet">财务</el-radio-button>
+            <el-radio-button value="Lock">合规</el-radio-button>
             <el-radio-button value="Folder">通用</el-radio-button>
             <el-radio-button value="Document">文档</el-radio-button>
           </el-radio-group>
@@ -390,6 +393,12 @@ function resolveIcon(icon?: string) {
     Notebook: 'Notebook',
     cpu: 'Cpu',
     Cpu: 'Cpu',
+    user: 'User',
+    User: 'User',
+    wallet: 'Wallet',
+    Wallet: 'Wallet',
+    lock: 'Lock',
+    Lock: 'Lock',
     document: 'Document',
     Document: 'Document'
   }

@@ -42,6 +42,10 @@ public class DocumentIngestionService {
 
     @Async("docParseExecutor")
     public void processDocumentAsync(Long docId) {
+        processDocumentSync(docId);
+    }
+
+    public void processDocumentSync(Long docId) {
         KbDocument doc = kbDocumentMapper.selectById(docId);
         if (doc == null) {
             log.warn("Skip ingestion: document not found docId={}", docId);

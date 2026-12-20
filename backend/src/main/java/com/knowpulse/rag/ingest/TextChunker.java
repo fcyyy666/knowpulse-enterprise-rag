@@ -10,10 +10,12 @@ import java.util.regex.Pattern;
 @Component
 public class TextChunker {
 
-    private static final Pattern MD_HEADING_PATTERN = Pattern.compile("^#{1,6}\\s+\\S.*$");
+    private static final Pattern MD_HEADING_PATTERN = Pattern.compile("^(#{1,6})\\s+\\S.*$");
     private static final Pattern CN_CHAPTER_PATTERN = Pattern.compile(
             "^(?:第[一二三四五六七八九十百0-9]+[章节篇]\\s*\\S.*|[一二三四五六七八九十]+[、.．]\\s*\\S.*)$"
     );
+    private static final Pattern HR_LINE_PATTERN = Pattern.compile("^[-*_]{3,}$");
+    private static final int MAX_MERGEABLE_PREFACE_CHARS = 180;
 
     private final int defaultChunkSize;
     private final int defaultOverlap;
@@ -38,118 +40,232 @@ public class TextChunker {
         int safeOverlap = Math.max(0, Math.min(overlapChars, safeMax / 2));
 
         String normalized = rawText.replace("\r\n", "\n").replace("\r", "\n").trim();
-        List<Section> sections = parseSections(normalized);
+        ParsedDocument doc = parseDocument(normalized);
 
-        for (Section section : sections) {
-            String heading = section.heading == null ? "" : section.heading.trim();
-            String body = section.body == null ? "" : section.body.trim();
-
-            if (heading.isEmpty() && body.isEmpty()) {
-                continue;
+        if (doc.chapters.isEmpty()) {
+            String flat = doc.preface.trim();
+            if (!flat.isEmpty()) {
+                if (flat.length() <= safeMax) {
+                    result.add(flat);
+                } else {
+                    result.addAll(splitBodyWithOverlap(flat, safeMax, safeOverlap));
+                }
             }
-            if (body.isEmpty()) {
-                result.add(heading);
-                continue;
-            }
-            String full = heading.isEmpty() ? body : heading + "\n\n" + body;
-            if (full.length() <= safeMax) {
-                result.add(full);
-                continue;
-            }
+            return result;
+        }
 
-            // 章节超长时，保留父标题前缀注入到每个子切片（Parent-Heading Context Injection）
-            String headingPrefix = heading.isEmpty() ? "" : heading + "\n\n";
-            int effectiveMax = Math.max(80, safeMax - headingPrefix.length());
-            int effectiveOverlap = Math.min(safeOverlap, effectiveMax / 2);
+        List<String> chapterChunks = new ArrayList<>();
+        for (Chapter chapter : doc.chapters) {
+            chapterChunks.addAll(chunkChapter(chapter, safeMax, safeOverlap));
+        }
 
-            List<String> bodyChunks = splitBodyWithOverlap(body, effectiveMax, effectiveOverlap);
-            for (String chunk : bodyChunks) {
-                result.add(headingPrefix + chunk);
+        String preface = doc.preface.trim();
+        if (!preface.isEmpty()) {
+            if (!chapterChunks.isEmpty()
+                    && preface.length() <= MAX_MERGEABLE_PREFACE_CHARS
+                    && preface.length() + 2 + chapterChunks.get(0).length() <= safeMax) {
+                chapterChunks.set(0, preface + "\n\n" + chapterChunks.get(0));
+            } else {
+                result.add(preface);
+            }
+        }
+
+        result.addAll(chapterChunks);
+
+        if (result.isEmpty()) {
+            String fallback = stripHorizontalRules(normalized);
+            if (!fallback.isEmpty()) {
+                result.add(fallback);
             }
         }
         return result;
     }
 
-    private List<Section> parseSections(String text) {
+    private ParsedDocument parseDocument(String text) {
         String[] lines = text.split("\n", -1);
-        List<Section> sections = new ArrayList<>();
+        StringBuilder prefaceBuf = new StringBuilder();
+        List<Chapter> chapters = new ArrayList<>();
 
-        String docTitlePrefix = "";
-        String currentHeading = "";
-        StringBuilder currentBody = new StringBuilder();
+        Chapter currentChapter = null;
+        SubSection currentSub = null;
+        StringBuilder bodyBuf = new StringBuilder();
         boolean inCodeBlock = false;
-        boolean hasSeenSection = false;
 
         for (String line : lines) {
             String trimmed = line.trim();
             if (trimmed.startsWith("```")) {
                 inCodeBlock = !inCodeBlock;
-                currentBody.append(line).append("\n");
+                bodyBuf.append(line).append("\n");
+                continue;
+            }
+            if (!inCodeBlock && HR_LINE_PATTERN.matcher(trimmed).matches()) {
+                // 跳过纯 Markdown 分隔线，避免在切片首尾残留噪音
                 continue;
             }
 
-            if (!inCodeBlock && isHeadingLine(trimmed)) {
-                String bodyStr = currentBody.toString().trim();
-
-                // 若开头存在无正文的 H1 文档标题，且紧接着出现下一级标题，则将该标题并入首个章节前缀
-                if (!hasSeenSection
-                        && !currentHeading.isEmpty()
-                        && bodyStr.isEmpty()
-                        && currentHeading.startsWith("# ")
-                        && trimmed.startsWith("##")) {
-                    docTitlePrefix = currentHeading;
-                    currentHeading = trimmed;
-                    currentBody.setLength(0);
-                    hasSeenSection = true;
-                    continue;
-                }
-
-                if (!currentHeading.isEmpty() || !bodyStr.isEmpty()) {
-                    String headingToEmit = combineDocTitle(docTitlePrefix, currentHeading);
-                    docTitlePrefix = "";
-                    sections.add(new Section(headingToEmit, bodyStr));
-                    hasSeenSection = true;
-                }
-                currentHeading = trimmed;
-                currentBody.setLength(0);
+            int level = inCodeBlock ? 0 : headingLevel(trimmed);
+            if (level == 2) {
+                flushCurrentBody(prefaceBuf, currentChapter, currentSub, bodyBuf.toString().trim());
+                bodyBuf.setLength(0);
+                currentSub = null;
+                currentChapter = new Chapter(trimmed);
+                chapters.add(currentChapter);
+            } else if (level >= 3 && currentChapter != null) {
+                flushCurrentBody(prefaceBuf, currentChapter, currentSub, bodyBuf.toString().trim());
+                bodyBuf.setLength(0);
+                currentSub = new SubSection(trimmed);
+                currentChapter.subSections.add(currentSub);
             } else {
-                currentBody.append(line).append("\n");
+                bodyBuf.append(line).append("\n");
             }
         }
 
-        String finalBody = currentBody.toString().trim();
-        if (!currentHeading.isEmpty() || !finalBody.isEmpty()) {
-            String headingToEmit = combineDocTitle(docTitlePrefix, currentHeading);
-            sections.add(new Section(headingToEmit, finalBody));
-        }
-        return sections;
+        flushCurrentBody(prefaceBuf, currentChapter, currentSub, bodyBuf.toString().trim());
+        return new ParsedDocument(prefaceBuf.toString().trim(), chapters);
     }
 
-    private String combineDocTitle(String docTitlePrefix, String heading) {
-        if (docTitlePrefix.isEmpty()) {
-            return heading;
+    private void flushCurrentBody(StringBuilder prefaceBuf, Chapter chapter, SubSection sub, String body) {
+        if (body.isEmpty()) {
+            return;
         }
-        if (heading.isEmpty()) {
-            return docTitlePrefix;
+        if (chapter == null) {
+            if (!prefaceBuf.isEmpty()) {
+                prefaceBuf.append("\n\n");
+            }
+            prefaceBuf.append(body);
+        } else if (sub != null) {
+            sub.body = sub.body.isEmpty() ? body : sub.body + "\n\n" + body;
+        } else {
+            chapter.directBody = chapter.directBody.isEmpty() ? body : chapter.directBody + "\n\n" + body;
         }
-        return docTitlePrefix + "\n" + heading;
     }
 
-    private boolean isHeadingLine(String trimmed) {
+    private List<String> chunkChapter(Chapter chapter, int safeMax, int safeOverlap) {
+        List<String> chunks = new ArrayList<>();
+        String fullChapter = buildFullChapterText(chapter);
+        if (fullChapter.isEmpty()) {
+            return chunks;
+        }
+        if (fullChapter.length() <= safeMax) {
+            chunks.add(fullChapter);
+            return chunks;
+        }
+
+        if (chapter.subSections.isEmpty()) {
+            String prefix = chapter.heading + "\n\n";
+            int effectiveMax = Math.max(80, safeMax - prefix.length());
+            int effectiveOverlap = Math.min(safeOverlap, effectiveMax / 2);
+            for (String piece : splitBodyWithOverlap(chapter.directBody, effectiveMax, effectiveOverlap)) {
+                chunks.add(prefix + piece);
+            }
+            return chunks;
+        }
+
+        // 章节超长且包含子节（###）：按子节语义聚合并保留父章标题上下文
+        StringBuilder buffer = new StringBuilder();
+        buffer.append(chapter.heading);
+        if (!chapter.directBody.isEmpty()) {
+            String candidate = buffer + "\n\n" + chapter.directBody;
+            if (candidate.length() <= safeMax) {
+                buffer.append("\n\n").append(chapter.directBody);
+            } else {
+                String prefix = chapter.heading + "\n\n";
+                int effMax = Math.max(80, safeMax - prefix.length());
+                int effOverlap = Math.min(safeOverlap, effMax / 2);
+                for (String piece : splitBodyWithOverlap(chapter.directBody, effMax, effOverlap)) {
+                    chunks.add(prefix + piece);
+                }
+                buffer.setLength(0);
+                buffer.append(chapter.heading);
+            }
+        }
+
+        for (SubSection sub : chapter.subSections) {
+            String subText = sub.body.isEmpty() ? sub.heading : sub.heading + "\n\n" + sub.body;
+            if (buffer.isEmpty()) {
+                buffer.append(chapter.heading);
+            }
+            String joined = buffer + "\n\n" + subText;
+            if (joined.length() <= safeMax) {
+                buffer.setLength(0);
+                buffer.append(joined);
+                continue;
+            }
+
+            if (!buffer.toString().equals(chapter.heading)) {
+                chunks.add(buffer.toString().trim());
+                buffer.setLength(0);
+                buffer.append(chapter.heading);
+            }
+
+            String singleWithParent = chapter.heading + "\n\n" + subText;
+            if (singleWithParent.length() <= safeMax) {
+                buffer.setLength(0);
+                buffer.append(singleWithParent);
+            } else {
+                String subPrefix = chapter.heading + "\n" + sub.heading + "\n\n";
+                int effMax = Math.max(80, safeMax - subPrefix.length());
+                int effOverlap = Math.min(safeOverlap, effMax / 2);
+                if (sub.body.isEmpty()) {
+                    chunks.add(chapter.heading + "\n" + sub.heading);
+                } else {
+                    for (String piece : splitBodyWithOverlap(sub.body, effMax, effOverlap)) {
+                        chunks.add(subPrefix + piece);
+                    }
+                }
+                buffer.setLength(0);
+                buffer.append(chapter.heading);
+            }
+        }
+
+        if (!buffer.isEmpty() && !buffer.toString().equals(chapter.heading)) {
+            chunks.add(buffer.toString().trim());
+        }
+        return chunks;
+    }
+
+    private String buildFullChapterText(Chapter chapter) {
+        StringBuilder sb = new StringBuilder();
+        sb.append(chapter.heading);
+        if (!chapter.directBody.isEmpty()) {
+            sb.append("\n\n").append(chapter.directBody);
+        }
+        for (SubSection sub : chapter.subSections) {
+            sb.append("\n\n").append(sub.heading);
+            if (!sub.body.isEmpty()) {
+                sb.append("\n\n").append(sub.body);
+            }
+        }
+        return sb.toString().trim();
+    }
+
+    private int headingLevel(String trimmed) {
         if (trimmed.isEmpty() || trimmed.length() > 80) {
-            return false;
+            return 0;
         }
-        if (MD_HEADING_PATTERN.matcher(trimmed).matches()) {
-            return true;
+        var mdMatcher = MD_HEADING_PATTERN.matcher(trimmed);
+        if (mdMatcher.matches()) {
+            return mdMatcher.group(1).length();
         }
         if (trimmed.length() <= 40
                 && !trimmed.endsWith("。")
                 && !trimmed.endsWith(";")
                 && !trimmed.endsWith("；")
                 && CN_CHAPTER_PATTERN.matcher(trimmed).matches()) {
-            return true;
+            return 2;
         }
-        return false;
+        return 0;
+    }
+
+    private String stripHorizontalRules(String text) {
+        String[] lines = text.split("\n", -1);
+        StringBuilder sb = new StringBuilder();
+        for (String line : lines) {
+            if (!HR_LINE_PATTERN.matcher(line.trim()).matches()) {
+                sb.append(line).append("\n");
+            }
+        }
+        return sb.toString().trim();
     }
 
     private List<String> splitBodyWithOverlap(String body, int maxChars, int overlapChars) {
@@ -250,6 +366,25 @@ public class TextChunker {
         return tail;
     }
 
-    private record Section(String heading, String body) {
+    private record ParsedDocument(String preface, List<Chapter> chapters) {
+    }
+
+    private static final class Chapter {
+        private final String heading;
+        private String directBody = "";
+        private final List<SubSection> subSections = new ArrayList<>();
+
+        private Chapter(String heading) {
+            this.heading = heading;
+        }
+    }
+
+    private static final class SubSection {
+        private final String heading;
+        private String body = "";
+
+        private SubSection(String heading) {
+            this.heading = heading;
+        }
     }
 }

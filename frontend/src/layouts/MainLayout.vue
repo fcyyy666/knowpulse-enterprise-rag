@@ -176,18 +176,21 @@ onUnmounted(() => {
 })
 
 const currentTitle = computed(() => (route.meta.title as string) || '智能问答')
-const userSubText = computed(() =>
-  userStore.isAdmin
-    ? '全局管理员'
-    : `${userStore.userInfo?.department || '行政部'} · 员工`
-)
+const userSubText = computed(() => {
+  const job = userStore.userInfo?.jobTitle
+  if (userStore.isAdmin) {
+    return job || '平台超级管理员'
+  }
+  const dept = userStore.userInfo?.department || '行政部'
+  return job ? `${dept} · ${job}` : `${dept} · 员工`
+})
 
 function goToProfile() {
   router.push('/profile')
 }
 
-function handleLogout() {
-  userStore.logout()
+async function handleLogout() {
+  await userStore.logout(true)
   ElMessage.success('已退出登录')
   router.push('/login')
 }

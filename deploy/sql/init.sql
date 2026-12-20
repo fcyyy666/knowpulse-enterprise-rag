@@ -15,9 +15,11 @@ USE `knowpulse`;
 -- ============================================================
 CREATE TABLE IF NOT EXISTS `sys_user` (
   `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+  `employee_no` VARCHAR(32) DEFAULT NULL COMMENT '企业员工工号（如 KP-1001）',
   `username` VARCHAR(64) NOT NULL COMMENT '登录用户名',
   `password_hash` VARCHAR(100) NOT NULL COMMENT 'BCrypt 密码哈希',
-  `nickname` VARCHAR(64) NOT NULL COMMENT '昵称/姓名',
+  `nickname` VARCHAR(64) NOT NULL COMMENT '真实姓名',
+  `job_title` VARCHAR(64) NOT NULL DEFAULT '' COMMENT '职务/岗位',
   `email` VARCHAR(128) DEFAULT NULL COMMENT '邮箱',
   `role` VARCHAR(20) NOT NULL DEFAULT 'USER' COMMENT '角色：USER普通员工 / ADMIN管理员',
   `department` VARCHAR(64) NOT NULL DEFAULT '行政部' COMMENT '所属部门',
@@ -26,6 +28,7 @@ CREATE TABLE IF NOT EXISTS `sys_user` (
   `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_sys_user_username` (`username`),
+  UNIQUE KEY `uk_sys_user_employee_no` (`employee_no`),
   KEY `idx_sys_user_role_status` (`role`, `status`),
   KEY `idx_sys_user_department` (`department`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='系统用户表';

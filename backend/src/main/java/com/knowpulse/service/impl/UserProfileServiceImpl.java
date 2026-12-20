@@ -68,6 +68,9 @@ public class UserProfileServiceImpl implements UserProfileService {
         SysUser update = new SysUser();
         update.setId(userId);
         update.setNickname(request.getNickname().trim());
+        if (request.getJobTitle() != null) {
+            update.setJobTitle(request.getJobTitle().trim());
+        }
         update.setEmail(StringUtils.hasText(request.getEmail()) ? request.getEmail().trim() : "");
         sysUserMapper.updateById(update);
 

@@ -17,9 +17,12 @@ public class RegisterRequest {
     @Pattern(regexp = "^(?=.*[A-Za-z])(?=.*\\d).{6,64}$", message = "密码需包含字母和数字，长度 6~64 位")
     private String password;
 
-    @NotBlank(message = "昵称不能为空")
-    @Size(max = 32, message = "昵称长度不能超过 32 位")
+    @NotBlank(message = "姓名不能为空")
+    @Size(max = 32, message = "姓名长度不能超过 32 位")
     private String nickname;
+
+    @Size(max = 64, message = "职务长度不能超过 64 位")
+    private String jobTitle;
 
     @Email(message = "邮箱格式不正确")
     private String email;
@@ -29,4 +32,6 @@ public class RegisterRequest {
     private String captchaKey;
 
     private String captchaCode;
+
+    private String adminInviteCode;
 }

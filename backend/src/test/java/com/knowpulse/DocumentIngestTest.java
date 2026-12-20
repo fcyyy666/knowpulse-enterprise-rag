@@ -138,4 +138,59 @@ class DocumentIngestTest {
         String parsed = parser.parse(bytes, "pdf");
         assertTrue(parsed.contains("KnowPulse PDF Ingestion Test"));
     }
+
+    @Test
+    void chunkerAggregatesMultiLevelMarkdownAndStripsHorizontalRules() {
+        String doc = """
+                # 办公安全与用印管理规定
+
+                > 制度编号：KP-ADM-2026-02
+
+                ---
+
+                ## 一、办公场所安全
+
+                ### 1.1 门禁管理
+                员工须刷本人实名工卡进入办公区，严禁尾随他人进入。
+
+                ### 1.2 离屏锁屏
+                离开工位超过三分钟必须锁定屏幕，纸质涉密资料及时收回。
+
+                ---
+
+                ## 二、会议室预订规则
+
+                ### 2.1 超时释放
+                会议开始后十五分钟未签到，系统将自动释放该会议室供其他同事即时预订，连续三次爽约将限制优先预订权限。
+                """;
+        List<String> chunks = chunker.split(doc, 600, 80);
+        assertEquals(2, chunks.size());
+        for (String c : chunks) {
+            assertFalse(c.contains("---"));
+            assertTrue(c.length() >= 60);
+        }
+        assertTrue(chunks.get(0).contains("# 办公安全与用印管理规定"));
+        assertTrue(chunks.get(0).contains("### 1.1 门禁管理"));
+        assertTrue(chunks.get(0).contains("### 1.2 离屏锁屏"));
+        assertTrue(chunks.get(1).startsWith("## 二、会议室预订规则"));
+        assertTrue(chunks.get(1).contains("### 2.1 超时释放"));
+    }
+
+    @Test
+    void parserOutputsMarkdownTableForMultiRowDocxTable() throws Exception {
+        byte[] bytes;
+        try (XWPFDocument doc = new XWPFDocument(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            XWPFTable table = doc.createTable(2, 2);
+            table.getRow(0).getCell(0).setText("等级");
+            table.getRow(0).getCell(1).setText("比例");
+            table.getRow(1).getCell(0).setText("S");
+            table.getRow(1).getCell(1).setText("10%");
+            doc.write(out);
+            bytes = out.toByteArray();
+        }
+        String parsed = parser.parse(bytes, "docx");
+        assertTrue(parsed.contains("| 等级 | 比例 |"));
+        assertTrue(parsed.contains("| --- | --- |"));
+        assertTrue(parsed.contains("| S | 10% |"));
+    }
 }

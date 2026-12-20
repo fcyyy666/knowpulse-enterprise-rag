@@ -24,7 +24,7 @@ export interface MyFeedbackItem {
 export const getUserStatsApi = () =>
   request.get<any, ApiResult<UserStats>>('/user/stats')
 
-export const updateProfileApi = (data: { nickname: string; email?: string }) =>
+export const updateProfileApi = (data: { nickname: string; jobTitle?: string; email?: string }) =>
   request.put<any, ApiResult<UserInfo>>('/user/profile', data)
 
 export const changePasswordApi = (data: { oldPassword: string; newPassword: string }) =>

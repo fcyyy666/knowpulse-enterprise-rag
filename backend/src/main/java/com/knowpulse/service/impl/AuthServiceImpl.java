@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.knowpulse.common.BusinessException;
 import com.knowpulse.common.DepartmentConstants;
 import com.knowpulse.common.ErrorCode;
+import com.knowpulse.config.SecurityProperties;
 import com.knowpulse.dto.AuthResponse;
 import com.knowpulse.dto.LoginRequest;
 import com.knowpulse.dto.RegisterRequest;
@@ -25,6 +26,12 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
 @Service
 @RequiredArgsConstructor
 public class AuthServiceImpl implements AuthService {
@@ -37,6 +44,7 @@ public class AuthServiceImpl implements AuthService {
     private final LoginProtectionService loginProtectionService;
     private final TokenBlacklistService tokenBlacklistService;
     private final AuditLogService auditLogService;
+    private final SecurityProperties securityProperties;
 
     @Override
     public AuthResponse login(LoginRequest request, HttpServletRequest httpRequest) {
@@ -90,22 +98,49 @@ public class AuthServiceImpl implements AuthService {
             throw new BusinessException(ErrorCode.USERNAME_EXISTS);
         }
 
-        String department = DepartmentConstants.normalizeForEmployee(request.getDepartment());
+        boolean registerAsAdmin = StringUtils.hasText(request.getAdminInviteCode());
+        if (registerAsAdmin) {
+            String expectedCode = securityProperties.getAdminInviteCode();
+            String providedCode = request.getAdminInviteCode().trim();
+            boolean validInvite = StringUtils.hasText(expectedCode)
+                    && MessageDigest.isEqual(
+                    expectedCode.trim().getBytes(StandardCharsets.UTF_8),
+                    providedCode.getBytes(StandardCharsets.UTF_8));
+            if (!validInvite) {
+                auditLogService.log(null, username, "AUTH", "REGISTER_ADMIN_FAIL", "USER", username,
+                        "管理员邀请码无效或未开启邀请码注册", httpRequest, false);
+                throw new BusinessException(ErrorCode.BAD_REQUEST.getCode(), "管理员邀请码无效或未开启邀请码注册");
+            }
+        }
+
+        String role = registerAsAdmin ? "ADMIN" : "USER";
+        String department = registerAsAdmin
+                ? DepartmentConstants.ADMIN_DEPARTMENT
+                : DepartmentConstants.normalizeForEmployee(request.getDepartment());
+        String jobTitle = StringUtils.hasText(request.getJobTitle())
+                ? request.getJobTitle().trim()
+                : resolveDefaultJobTitle(role, department);
+        String employeeNo = generateNextEmployeeNo();
+
         SysUser user = new SysUser();
+        user.setEmployeeNo(employeeNo);
         user.setUsername(username);
         user.setPasswordHash(PasswordUtil.encode(request.getPassword()));
         user.setNickname(request.getNickname().trim());
+        user.setJobTitle(jobTitle);
         user.setEmail(StringUtils.hasText(request.getEmail()) ? request.getEmail().trim() : null);
-        user.setRole("USER");
+        user.setRole(role);
         user.setDepartment(department);
         user.setStatus(1);
         sysUserMapper.insert(user);
 
         SysUser saved = sysUserMapper.selectById(user.getId());
         String token = jwtUtil.generateToken(saved.getId(), saved.getUsername(), saved.getRole());
+        String auditMsg = registerAsAdmin
+                ? "凭管理员邀请码注册系统管理员账号"
+                : "注册员工账号，部门：" + department;
         auditLogService.log(saved.getId(), saved.getUsername(), "AUTH", "REGISTER",
-                "USER", String.valueOf(saved.getId()),
-                "注册员工账号，部门：" + department, httpRequest, true);
+                "USER", String.valueOf(saved.getId()), auditMsg, httpRequest, true);
         return new AuthResponse(token, toVO(saved));
     }
 
@@ -140,15 +175,63 @@ public class AuthServiceImpl implements AuthService {
         String dept = "ADMIN".equalsIgnoreCase(user.getRole()) && !StringUtils.hasText(user.getDepartment())
                 ? DepartmentConstants.ADMIN_DEPARTMENT
                 : DepartmentConstants.normalize(user.getDepartment());
+        String empNo = StringUtils.hasText(user.getEmployeeNo())
+                ? user.getEmployeeNo()
+                : (user.getId() != null ? String.format("KP-%04d", 1000 + user.getId()) : "KP-1000");
+        String jobTitle = StringUtils.hasText(user.getJobTitle())
+                ? user.getJobTitle()
+                : resolveDefaultJobTitle(user.getRole(), dept);
         return new UserInfoVO(
                 user.getId(),
+                empNo,
                 user.getUsername(),
                 user.getNickname(),
+                jobTitle,
                 user.getEmail(),
                 user.getRole(),
                 dept,
                 user.getStatus(),
                 user.getCreatedAt()
         );
+    }
+
+    private String generateNextEmployeeNo() {
+        List<SysUser> users = sysUserMapper.selectList(
+                new LambdaQueryWrapper<SysUser>().select(SysUser::getEmployeeNo));
+        int maxNum = 1000;
+        Pattern p = Pattern.compile("^KP-(\\d+)$");
+        if (users != null) {
+            for (SysUser u : users) {
+                if (u != null && StringUtils.hasText(u.getEmployeeNo())) {
+                    Matcher m = p.matcher(u.getEmployeeNo().trim());
+                    if (m.matches()) {
+                        maxNum = Math.max(maxNum, Integer.parseInt(m.group(1)));
+                    }
+                }
+            }
+        }
+        String candidate = String.format("KP-%04d", maxNum + 1);
+        Long dup = sysUserMapper.selectCount(
+                new LambdaQueryWrapper<SysUser>().eq(SysUser::getEmployeeNo, candidate));
+        while (dup != null && dup > 0) {
+            maxNum++;
+            candidate = String.format("KP-%04d", maxNum + 1);
+            dup = sysUserMapper.selectCount(
+                    new LambdaQueryWrapper<SysUser>().eq(SysUser::getEmployeeNo, candidate));
+        }
+        return candidate;
+    }
+
+    private static String resolveDefaultJobTitle(String role, String department) {
+        if ("ADMIN".equalsIgnoreCase(role)) {
+            return "平台系统管理员";
+        }
+        if ("研发部".equals(department)) {
+            return "研发工程师";
+        }
+        if (StringUtils.hasText(department) && department.endsWith("部") && department.length() > 1) {
+            return department.substring(0, department.length() - 1) + "专员";
+        }
+        return "员工";
     }
 }

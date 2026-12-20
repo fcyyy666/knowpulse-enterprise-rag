@@ -10,8 +10,10 @@ $envFile = Join-Path $root ".env"
 
 function Get-JavaMajorVersion {
     param([string]$JavaExe)
+    $prev = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
     try {
-        $output = & $JavaExe -version 2>&1 | Out-String
+        $output = cmd /c "`"$JavaExe`" -version 2>&1" | Out-String
         if ($output -match 'version "(\d+)(?:\.(\d+))?') {
             $major = [int]$Matches[1]
             if ($major -eq 1 -and $Matches[2]) {
@@ -21,6 +23,8 @@ function Get-JavaMajorVersion {
         }
     } catch {
         return 0
+    } finally {
+        $ErrorActionPreference = $prev
     }
     return 0
 }

@@ -81,7 +81,9 @@ public class AdminDashboardServiceImpl implements AdminDashboardService {
         long negativeFeedback = nonNull(chatFeedbackMapper.selectCount(
                 new LambdaQueryWrapper<ChatFeedback>().eq(ChatFeedback::getRating, -1)));
         long pendingFeedback = nonNull(chatFeedbackMapper.selectCount(
-                new LambdaQueryWrapper<ChatFeedback>().eq(ChatFeedback::getStatus, 0)));
+                new LambdaQueryWrapper<ChatFeedback>()
+                        .eq(ChatFeedback::getRating, -1)
+                        .eq(ChatFeedback::getStatus, 0)));
 
         return DashboardOverviewVO.builder()
                 .totalKbs(totalKbs)

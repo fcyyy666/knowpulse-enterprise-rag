@@ -16,6 +16,7 @@ import com.knowpulse.mapper.KbDocChunkMapper;
 import com.knowpulse.mapper.KbDocumentMapper;
 import com.knowpulse.rag.governance.HotQaCacheService;
 import com.knowpulse.rag.ingest.DocumentIngestionService;
+import com.knowpulse.rag.ingest.DocumentParser;
 import com.knowpulse.security.KbPermissionService;
 import com.knowpulse.security.UserContext;
 import com.knowpulse.service.AuditLogService;
@@ -51,6 +52,7 @@ public class KbDocumentServiceImpl implements KbDocumentService {
     private final KbDocChunkMapper kbDocChunkMapper;
     private final FileStorageService fileStorageService;
     private final DocumentIngestionService documentIngestionService;
+    private final DocumentParser documentParser;
     private final HotQaCacheService hotQaCacheService;
     private final KbPermissionService kbPermissionService;
     private final AuditLogService auditLogService;
@@ -264,10 +266,24 @@ public class KbDocumentServiceImpl implements KbDocumentService {
                         c.getCreatedAt()
                 ))
                 .toList();
-        String fullContent = chunks.stream()
-                .map(KbDocChunk::getContent)
-                .filter(StringUtils::hasText)
-                .collect(Collectors.joining("\n\n"));
+        String fullContent = null;
+        if (StringUtils.hasText(doc.getMinioObjectKey())) {
+            try (InputStream is = fileStorageService.download(doc.getMinioObjectKey())) {
+                byte[] bytes = is.readAllBytes();
+                String parsed = documentParser.parse(bytes, doc.getFileType());
+                if (StringUtils.hasText(parsed)) {
+                    fullContent = parsed;
+                }
+            } catch (Exception ex) {
+                log.debug("Fallback to chunk-joined fullContent for docId={}: {}", docId, ex.getMessage());
+            }
+        }
+        if (!StringUtils.hasText(fullContent)) {
+            fullContent = chunks.stream()
+                    .map(KbDocChunk::getContent)
+                    .filter(StringUtils::hasText)
+                    .collect(Collectors.joining("\n\n"));
+        }
         return new KbDocumentContentVO(
                 doc.getId(),
                 doc.getKbId(),

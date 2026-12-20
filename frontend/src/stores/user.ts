@@ -51,9 +51,10 @@ export const useUserStore = defineStore('user', () => {
     avatarId.value = id
   }
 
-  function logout() {
-    if (token.value) {
-      logoutApi().catch(() => {})
+  async function logout(notifyServer = true) {
+    const currentToken = token.value
+    if (notifyServer && currentToken) {
+      await logoutApi(currentToken).catch(() => {})
     }
     token.value = ''
     userInfo.value = null
