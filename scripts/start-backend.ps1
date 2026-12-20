@@ -106,26 +106,37 @@ Push-Location $backendDir
 try {
     if ($Fast) {
         $targetDir = Join-Path $backendDir "target"
+        $minFatJarBytes = 10MB
         $jar = $null
         if (Test-Path $targetDir) {
             $jar = Get-ChildItem -Path $targetDir -Filter "knowpulse-backend-*.jar" -File |
-                Where-Object { $_.Name -notlike "*.original" } |
+                Where-Object { $_.Name -notlike "*.original" -and $_.Length -ge $minFatJarBytes } |
                 Select-Object -First 1
         }
         if (-not $jar) {
             if (-not (Get-Command mvn -ErrorAction SilentlyContinue)) {
-                Write-Host "[错误] 未找到已打包的 JAR 且未检测到 Maven (mvn)，无法执行首次打包。" -ForegroundColor Red
+                Write-Host "[错误] 未找到完整的可执行 JAR 且未检测到 Maven (mvn)，无法执行打包。" -ForegroundColor Red
                 exit 1
             }
-            Write-Host "未找到已打包 JAR，正在首次打包 (mvn package -DskipTests)..." -ForegroundColor Yellow
+            Write-Host "未找到完整 Fat JAR，正在重新打包 (mvn package -DskipTests)..." -ForegroundColor Yellow
             mvn -s .mvn/settings.xml package -DskipTests
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
             $jar = Get-ChildItem -Path $targetDir -Filter "knowpulse-backend-*.jar" -File |
-                Where-Object { $_.Name -notlike "*.original" } |
+                Where-Object { $_.Name -notlike "*.original" -and $_.Length -ge $minFatJarBytes } |
                 Select-Object -First 1
         }
-        Write-Host "正在以快速模式启动 KnowPulse 后端服务 ($($jar.Name) -> http://localhost:8080)..." -ForegroundColor Green
-        java -jar $jar.FullName
+        if (-not $jar) {
+            Write-Host "[错误] 打包后未找到有效可执行 JAR。" -ForegroundColor Red
+            exit 1
+        }
+        $runCacheDir = Join-Path $targetDir "run-cache"
+        if (-not (Test-Path $runCacheDir)) {
+            New-Item -ItemType Directory -Path $runCacheDir -Force | Out-Null
+        }
+        $runningJar = Join-Path $runCacheDir "knowpulse-running.jar"
+        Copy-Item -Path $jar.FullName -Destination $runningJar -Force
+        Write-Host "正在以快速模式启动 KnowPulse 后端服务 (run-cache/$($jar.Name) -> http://localhost:8080)..." -ForegroundColor Green
+        java -jar $runningJar
     } else {
         if (-not (Get-Command mvn -ErrorAction SilentlyContinue)) {
             Write-Host "[错误] 未检测到 Maven (mvn) 命令，请先安装 Maven 3.8+ 并加入系统 PATH。" -ForegroundColor Red
