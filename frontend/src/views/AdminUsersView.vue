@@ -18,7 +18,7 @@
         </el-select>
         <el-input
           v-model="keyword"
-          placeholder="搜索工号 / 账号 / 姓名 / 职务 / 邮箱"
+          placeholder="搜索工号 / 姓名 / 职务 / 邮箱"
           prefix-icon="Search"
           clearable
           class="search-input"
@@ -29,32 +29,124 @@
       </div>
     </div>
 
+    <!-- 团队成员概览条 -->
+    <div class="kp-card member-strip">
+      <div class="member-stat-item">
+        <span class="member-stat-label">全部成员</span>
+        <span class="member-stat-value">{{ memberStats.total }} 人</span>
+      </div>
+      <div class="member-stat-divider" />
+      <div class="member-stat-item">
+        <span class="member-stat-label">系统管理员</span>
+        <span class="member-stat-value is-primary">{{ memberStats.admins }} 人</span>
+      </div>
+      <div class="member-stat-divider" />
+      <div class="member-stat-item">
+        <span class="member-stat-label">正常启用</span>
+        <span class="member-stat-value is-success">{{ memberStats.enabled }} 人</span>
+      </div>
+      <div class="member-stat-divider" />
+      <div class="member-stat-item">
+        <span class="member-stat-label">已停用</span>
+        <span class="member-stat-value" :class="{ 'is-muted': memberStats.disabled === 0, 'is-danger': memberStats.disabled > 0 }">
+          {{ memberStats.disabled }} 人
+        </span>
+      </div>
+    </div>
+
     <div class="kp-card table-card">
       <div class="table-scroll">
-        <el-table :data="tableData" v-loading="loading" stripe style="width: 100%">
-          <el-table-column label="员工信息" min-width="220">
+        <el-table :data="tableData" v-loading="loading" stripe class="users-table" style="width: 100%">
+          <!-- 宽屏：工号独立成列，形成对齐纵线 -->
+          <el-table-column v-if="!isCompactTable" label="工号" width="104" align="center">
+            <template #default="{ row }">
+              <span class="emp-no-pill">{{ row.employeeNo || `KP-${1000 + row.id}` }}</span>
+            </template>
+          </el-table-column>
+
+          <el-table-column label="员工" :min-width="isCompactTable ? 205 : 160">
             <template #default="{ row }">
               <div class="user-cell">
                 <UserAvatar :avatar-id="loadUserAvatarId(row.username, row.role)" :size="36" />
                 <div class="user-cell-meta">
                   <div class="user-cell-top">
                     <span class="user-realname">{{ row.nickname }}</span>
-                    <span class="emp-no-pill">{{ row.employeeNo || `KP-${1000 + row.id}` }}</span>
                   </div>
-                  <div class="user-cell-sub" :title="`${row.username} · ${row.email || '未设邮箱'}`">
-                    {{ row.username }} · {{ row.email || '未设邮箱' }}
+                  <div class="user-cell-sub">
+                    <template v-if="isCompactTable">
+                      <span class="emp-no-inline">{{ row.employeeNo || `KP-${1000 + row.id}` }}</span>
+                      <span>· {{ row.username }}</span>
+                    </template>
+                    <template v-else>@{{ row.username }}</template>
+                  </div>
+                  <div v-if="isCompactTable && row.email" class="user-cell-email" :title="row.email">
+                    {{ row.email }}
                   </div>
                 </div>
               </div>
             </template>
           </el-table-column>
 
-          <el-table-column label="部门与职务" width="182">
+          <!-- 宽屏：所属部门（管理员徽章与下拉框严格同宽同高） -->
+          <el-table-column v-if="!isCompactTable" label="所属部门" width="136" align="center">
+            <template #default="{ row }">
+              <span v-if="row.role === 'ADMIN'" class="admin-dept-badge">
+                {{ row.department || '系统管理' }}
+              </span>
+              <el-select
+                v-else
+                :model-value="row.department || '行政部'"
+                size="small"
+                style="width: 112px"
+                @change="(val: string) => handleChangeDept(row, val)"
+              >
+                <el-option v-for="dept in departments" :key="dept" :label="dept" :value="dept" />
+              </el-select>
+            </template>
+          </el-table-column>
+
+          <!-- 宽屏：职务（悬停行时编辑笔清晰显现） -->
+          <el-table-column v-if="!isCompactTable" label="职务" min-width="144">
+            <template #default="{ row }">
+              <div class="job-title-row">
+                <span class="job-title-text is-wide" :title="row.jobTitle">{{ row.jobTitle || '未设职务' }}</span>
+                <button
+                  type="button"
+                  class="inline-icon-btn"
+                  title="修改职务"
+                  @click="handleEditJobTitle(row)"
+                >
+                  <el-icon><EditPen /></el-icon>
+                </button>
+              </div>
+            </template>
+          </el-table-column>
+
+          <!-- 宽屏：企业邮箱（居中承接身份与治理，支持悬停一键复制） -->
+          <el-table-column v-if="!isCompactTable" label="企业邮箱" min-width="202">
+            <template #default="{ row }">
+              <div v-if="row.email" class="email-cell">
+                <span class="email-text" :title="row.email">{{ row.email }}</span>
+                <button
+                  type="button"
+                  class="inline-icon-btn"
+                  title="复制邮箱"
+                  @click="copyEmail(row.email)"
+                >
+                  <el-icon><CopyDocument /></el-icon>
+                </button>
+              </div>
+              <span v-else class="email-empty">未绑定</span>
+            </template>
+          </el-table-column>
+
+          <!-- 半屏：合并部门与职务 -->
+          <el-table-column v-if="isCompactTable" label="部门与职务" width="176">
             <template #default="{ row }">
               <div class="dept-job-cell">
-                <el-tag v-if="row.role === 'ADMIN'" size="small" type="primary" effect="plain">
+                <span v-if="row.role === 'ADMIN'" class="admin-dept-badge">
                   {{ row.department || '系统管理' }}
-                </el-tag>
+                </span>
                 <el-select
                   v-else
                   :model-value="row.department || '行政部'"
@@ -68,7 +160,7 @@
                   <span class="job-title-text" :title="row.jobTitle">{{ row.jobTitle || '未设职务' }}</span>
                   <button
                     type="button"
-                    class="job-edit-btn"
+                    class="inline-icon-btn"
                     title="修改职务"
                     @click="handleEditJobTitle(row)"
                   >
@@ -79,7 +171,7 @@
             </template>
           </el-table-column>
 
-          <el-table-column label="角色" width="96" align="center">
+          <el-table-column label="角色" :width="isCompactTable ? 90 : 94" align="center">
             <template #default="{ row }">
               <el-tag :type="row.role === 'ADMIN' ? 'primary' : 'info'" size="small" effect="light">
                 {{ row.role === 'ADMIN' ? '管理员' : '普通员工' }}
@@ -87,7 +179,7 @@
             </template>
           </el-table-column>
 
-          <el-table-column label="账号状态" width="88" align="center">
+          <el-table-column label="状态" :width="isCompactTable ? 84 : 86" align="center">
             <template #default="{ row }">
               <el-switch
                 :model-value="row.status === 1"
@@ -100,7 +192,13 @@
             </template>
           </el-table-column>
 
-          <el-table-column label="权限操作" width="108" align="center">
+          <el-table-column v-if="!isMediumTable" label="加入时间" width="138" align="center">
+            <template #default="{ row }">
+              <span class="join-time">{{ formatDate(row.createdAt) }}</span>
+            </template>
+          </el-table-column>
+
+          <el-table-column label="操作" width="102" align="center">
             <template #default="{ row }">
               <span v-if="row.id === userStore.userInfo?.id" class="self-tip">当前账号</span>
               <el-button
@@ -160,7 +258,7 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { onMounted, onUnmounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   getDepartmentsApi,
@@ -177,6 +275,8 @@ import { loadUserAvatarId } from '@/constants/avatars'
 
 const userStore = useUserStore()
 const loading = ref(false)
+const isCompactTable = ref(window.innerWidth <= 1080)
+const isMediumTable = ref(window.innerWidth <= 1400)
 const keyword = ref('')
 const selectedDept = ref('')
 const departments = ref<string[]>(['研发部', '行政部', '人事部', '财务部'])
@@ -185,10 +285,30 @@ const pageSize = ref(10)
 const total = ref(0)
 const tableData = ref<UserInfo[]>([])
 
+const memberStats = reactive({
+  total: 0,
+  admins: 0,
+  enabled: 0,
+  disabled: 0
+})
+
 const demoteDialogVisible = ref(false)
 const demoteSaving = ref(false)
 const demoteTarget = ref<UserInfo | null>(null)
 const demoteDepartment = ref('行政部')
+
+async function fetchMemberStats() {
+  try {
+    const res = await listUsersApi({ pageNum: 1, pageSize: 200 })
+    const list = res.data?.records || []
+    memberStats.total = res.data?.total ?? list.length
+    memberStats.admins = list.filter((u) => u.role === 'ADMIN').length
+    memberStats.enabled = list.filter((u) => u.status === 1).length
+    memberStats.disabled = list.filter((u) => u.status !== 1).length
+  } catch {
+    // 统计失败不影响主表
+  }
+}
 
 async function fetchUsers() {
   loading.value = true
@@ -221,6 +341,7 @@ async function handleToggleStatus(row: UserInfo, enabled: boolean) {
   await updateUserStatusApi(row.id, newStatus)
   row.status = newStatus
   ElMessage.success(`已${enabled ? '启用' : '禁用'}用户 ${row.nickname} (${row.username})`)
+  fetchMemberStats()
 }
 
 async function handleChangeDept(row: UserInfo, newDept: string) {
@@ -268,7 +389,7 @@ async function handleToggleRole(row: UserInfo, nextRole: 'ADMIN' | 'USER') {
     )
     await updateUserRoleApi(row.id, 'ADMIN')
     ElMessage.success(`已将 ${row.nickname} 设为系统管理员`)
-    fetchUsers()
+    await Promise.all([fetchUsers(), fetchMemberStats()])
   } catch {
     // 取消或请求失败
   }
@@ -282,13 +403,47 @@ async function confirmDemote() {
     await updateUserRoleApi(demoteTarget.value.id, 'USER', targetDept)
     ElMessage.success(`已将 ${demoteTarget.value.nickname} 降为普通员工（${targetDept}）`)
     demoteDialogVisible.value = false
-    fetchUsers()
+    await Promise.all([fetchUsers(), fetchMemberStats()])
   } finally {
     demoteSaving.value = false
   }
 }
 
+function formatDate(val?: string) {
+  if (!val) return '-'
+  return val.replace('T', ' ').slice(0, 16)
+}
+
+async function copyEmail(email: string) {
+  if (!email) return
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(email)
+    } else {
+      const textarea = document.createElement('textarea')
+      textarea.value = email
+      textarea.style.position = 'fixed'
+      textarea.style.opacity = '0'
+      document.body.appendChild(textarea)
+      textarea.focus()
+      textarea.select()
+      document.execCommand('copy')
+      document.body.removeChild(textarea)
+    }
+    ElMessage.success(`已复制邮箱：${email}`)
+  } catch {
+    ElMessage.warning('复制失败，请手动选中复制')
+  }
+}
+
+function updateCompactState() {
+  isCompactTable.value = window.innerWidth <= 1080
+  isMediumTable.value = window.innerWidth <= 1400
+}
+
 onMounted(() => {
+  updateCompactState()
+  window.addEventListener('resize', updateCompactState)
   getDepartmentsApi()
     .then((res) => {
       if (Array.isArray(res.data) && res.data.length > 0) {
@@ -297,6 +452,11 @@ onMounted(() => {
     })
     .catch(() => {})
   fetchUsers()
+  fetchMemberStats()
+})
+
+onUnmounted(() => {
+  window.removeEventListener('resize', updateCompactState)
 })
 </script>
 
@@ -325,6 +485,54 @@ onMounted(() => {
   }
 }
 
+.member-strip {
+  padding: 12px 22px;
+  margin-bottom: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  gap: 16px;
+}
+
+.member-stat-item {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.member-stat-label {
+  font-size: 13px;
+  color: var(--kp-text-secondary);
+}
+
+.member-stat-value {
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--kp-text-primary);
+}
+
+.member-stat-value.is-primary {
+  color: var(--kp-primary);
+}
+
+.member-stat-value.is-success {
+  color: #16a34a;
+}
+
+.member-stat-value.is-danger {
+  color: #dc2626;
+}
+
+.member-stat-value.is-muted {
+  color: var(--kp-text-muted);
+}
+
+.member-stat-divider {
+  width: 1px;
+  height: 20px;
+  background: var(--kp-border);
+}
+
 .table-card {
   padding: 16px 20px;
   min-width: 0;
@@ -336,6 +544,18 @@ onMounted(() => {
   width: 100%;
   max-width: 100%;
   overflow-x: auto;
+}
+
+:deep(.users-table th.el-table__cell) {
+  background: #f8fafc;
+  color: var(--kp-text-secondary);
+  font-weight: 600;
+  font-size: 12.5px;
+  height: 44px;
+}
+
+:deep(.users-table td.el-table__cell) {
+  padding: 11px 0;
 }
 
 .user-cell {
@@ -363,13 +583,21 @@ onMounted(() => {
 }
 
 .emp-no-pill {
-  font-size: 11px;
-  padding: 1px 6px;
-  border-radius: 4px;
-  background: var(--kp-canvas);
+  display: inline-block;
+  font-size: 11.5px;
+  font-weight: 500;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: #f8fafc;
   border: 1px solid var(--kp-border);
   color: var(--kp-text-secondary);
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.emp-no-inline {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color: var(--kp-text-secondary);
+  margin-right: 4px;
 }
 
 .user-cell-sub {
@@ -381,17 +609,40 @@ onMounted(() => {
   text-overflow: ellipsis;
 }
 
+.user-cell-email {
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: var(--kp-text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.admin-dept-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 112px;
+  height: 24px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--kp-primary);
+  background: var(--kp-primary-soft);
+  border: 1px solid rgba(37, 99, 235, 0.2);
+}
+
 .dept-job-cell {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 4px;
+  gap: 5px;
 }
 
 .job-title-row {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
   max-width: 100%;
 }
 
@@ -404,21 +655,61 @@ onMounted(() => {
   max-width: 134px;
 }
 
-.job-edit-btn {
+.job-title-text.is-wide {
+  font-size: 13px;
+  color: var(--kp-text-primary);
+  max-width: 150px;
+}
+
+.email-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+}
+
+.email-text {
+  font-size: 12.5px;
+  color: var(--kp-text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 185px;
+}
+
+.email-empty {
+  font-size: 12px;
+  color: var(--kp-text-muted);
+}
+
+.inline-icon-btn {
   border: none;
   background: transparent;
-  padding: 2px;
+  padding: 3px;
   color: var(--kp-text-muted);
+  opacity: 0.25;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
+  flex-shrink: 0;
   border-radius: 4px;
-  transition: color 0.15s ease, background-color 0.15s ease;
+  transition: opacity 0.15s ease, color 0.15s ease, background-color 0.15s ease;
 }
 
-.job-edit-btn:hover {
+:deep(.users-table .el-table__row:hover) .inline-icon-btn,
+.inline-icon-btn:focus-visible {
+  opacity: 1;
+}
+
+.inline-icon-btn:hover {
   color: var(--kp-primary);
   background: var(--kp-primary-soft);
+}
+
+.join-time {
+  font-size: 12.5px;
+  color: var(--kp-text-secondary);
+  font-variant-numeric: tabular-nums;
 }
 
 .pagination-wrap {
@@ -437,5 +728,17 @@ onMounted(() => {
   font-size: 13px;
   line-height: 1.6;
   color: var(--kp-text-secondary);
+}
+
+@media (max-width: 768px) {
+  .member-strip {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px 14px;
+  }
+
+  .member-stat-divider {
+    display: none;
+  }
 }
 </style>

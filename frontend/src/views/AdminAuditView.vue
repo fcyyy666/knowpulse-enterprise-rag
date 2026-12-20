@@ -10,11 +10,11 @@
     <div class="toolbar-card">
       <div class="toolbar-filters">
         <el-select v-model="filters.module" placeholder="全部模块" clearable style="width: 140px" @change="handleSearch">
-          <el-option label="认证 (AUTH)" value="AUTH" />
-          <el-option label="用户 (USER)" value="USER" />
-          <el-option label="知识库 (KB)" value="KB" />
-          <el-option label="文档 (DOC)" value="DOC" />
-          <el-option label="问答 (CHAT)" value="CHAT" />
+          <el-option label="登录认证" value="AUTH" />
+          <el-option label="人员管理" value="USER" />
+          <el-option label="知识库" value="KB" />
+          <el-option label="文档管理" value="DOC" />
+          <el-option label="智能问答" value="CHAT" />
         </el-select>
         <el-select v-model="filters.success" placeholder="全部状态" clearable style="width: 130px" @change="handleSearch">
           <el-option label="成功" :value="1" />
@@ -22,7 +22,7 @@
         </el-select>
         <el-input
           v-model="filters.keyword"
-          placeholder="搜索用户名、动作、详情或 IP..."
+          placeholder="搜索操作人、行为详情或来源 IP..."
           clearable
           style="width: 260px"
           @keyup.enter="handleSearch"
@@ -42,12 +42,14 @@
           <el-table-column prop="username" label="操作人" width="108" show-overflow-tooltip>
             <template #default="{ row }">{{ row.username || '匿名' }}</template>
           </el-table-column>
-          <el-table-column prop="module" label="模块" width="84">
+          <el-table-column prop="module" label="模块" width="96">
             <template #default="{ row }">
-              <el-tag size="small" effect="plain">{{ row.module }}</el-tag>
+              <el-tag size="small" effect="plain">{{ formatModule(row.module) }}</el-tag>
             </template>
           </el-table-column>
-          <el-table-column v-if="!isCompactTable" prop="action" label="动作" width="160" show-overflow-tooltip />
+          <el-table-column v-if="!isCompactTable" label="操作行为" width="148" show-overflow-tooltip>
+            <template #default="{ row }">{{ formatAction(row.action) }}</template>
+          </el-table-column>
           <el-table-column prop="detail" label="详情" min-width="180" show-overflow-tooltip />
           <el-table-column v-if="!isCompactTable" label="IP 地址" width="142" show-overflow-tooltip>
             <template #default="{ row }">{{ formatIp(row.ip) }}</template>
@@ -110,6 +112,44 @@ function formatIp(ip?: string) {
   return ip
 }
 
+const MODULE_LABELS: Record<string, string> = {
+  AUTH: '登录认证',
+  USER: '人员管理',
+  KB: '知识库',
+  DOC: '文档管理',
+  CHAT: '智能问答'
+}
+
+const ACTION_LABELS: Record<string, string> = {
+  LOGIN: '登录系统',
+  LOGIN_FAIL: '登录拦截',
+  LOGOUT: '退出登录',
+  REGISTER: '注册账号',
+  REGISTER_ADMIN_FAIL: '邀请码校验失败',
+  CREATE_KB: '新建知识库',
+  UPDATE_KB: '编辑知识库',
+  DELETE_KB: '删除知识库',
+  UPLOAD_DOC: '上传文档',
+  REPARSE_DOC: '重新处理文档',
+  DELETE_DOC: '删除文档',
+  UPDATE_USER_STATUS: '调整账号状态',
+  UPDATE_USER_DEPARTMENT: '调整所属部门',
+  UPDATE_USER_ROLE: '变更系统角色',
+  UPDATE_USER_JOB_TITLE: '调整员工职务',
+  UPDATE_PROFILE: '更新个人资料',
+  CHANGE_PASSWORD: '修改密码'
+}
+
+function formatModule(mod?: string) {
+  if (!mod) return '-'
+  return MODULE_LABELS[mod] || mod
+}
+
+function formatAction(action?: string) {
+  if (!action) return '-'
+  return ACTION_LABELS[action] || action
+}
+
 async function fetchLogs() {
   loading.value = true
   try {
@@ -161,10 +201,14 @@ onUnmounted(() => {
   overflow-x: hidden;
   min-width: 0;
   max-width: 100%;
-  padding: 20px 24px;
+  padding: 20px 24px 28px;
   display: flex;
   flex-direction: column;
   gap: 16px;
+}
+
+.audit-page > * {
+  flex-shrink: 0;
 }
 
 .page-header h2 {

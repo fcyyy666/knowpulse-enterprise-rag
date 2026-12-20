@@ -4,7 +4,7 @@
       <div>
         <h1 class="kp-page-title">知识库管理</h1>
         <p class="kp-page-subtitle">
-          管理企业知识库分类、MinIO 文档上传、线程池异步解析与 Redis Stack 向量切片预览
+          集中管理企业知识库分类、文档上传入库、权限范围配置与内容分段预览
         </p>
       </div>
       <div class="header-actions">
@@ -48,7 +48,7 @@
         <div class="kb-stats">
           <span><strong>{{ kb.docCount }}</strong> 篇文档</span>
           <span class="dot">·</span>
-          <span><strong>{{ kb.chunkCount }}</strong> 个切片</span>
+          <span><strong>{{ kb.chunkCount }}</strong> 个段落</span>
           <el-tag
             v-if="activeKb?.id === kb.id"
             size="small"
@@ -70,7 +70,7 @@
             {{ activeKb ? `${activeKb.name} · 文档列表` : '请先选择或创建知识库' }}
           </span>
           <el-tag v-if="polling" size="small" type="warning" effect="light">
-            自动刷新解析状态中…
+            正在同步处理进度…
           </el-tag>
         </div>
         <div class="doc-toolbar">
@@ -92,10 +92,10 @@
             style="width: 130px"
             @change="handleDocSearch"
           >
-            <el-option label="待解析" value="PENDING" />
-            <el-option label="解析中" value="PROCESSING" />
-            <el-option label="已完成" value="COMPLETED" />
-            <el-option label="解析失败" value="FAILED" />
+            <el-option label="待处理" value="PENDING" />
+            <el-option label="处理中" value="PROCESSING" />
+            <el-option label="已就绪" value="COMPLETED" />
+            <el-option label="处理失败" value="FAILED" />
           </el-select>
           <el-button size="small" icon="Refresh" @click="refreshAll">刷新</el-button>
         </div>
@@ -121,14 +121,14 @@
           <el-table-column v-if="!isCompactTable" label="大小" width="74" align="center">
             <template #default="{ row }">{{ formatSize(row.fileSize) }}</template>
           </el-table-column>
-          <el-table-column label="解析状态" width="84" align="center">
+          <el-table-column label="入库状态" width="84" align="center">
             <template #default="{ row }">
               <el-tooltip
                 v-if="row.parseStatus === 'FAILED' && row.errorMsg"
                 :content="row.errorMsg"
                 placement="top"
               >
-                <el-tag type="danger" size="small" effect="light">解析失败</el-tag>
+                <el-tag type="danger" size="small" effect="light">处理失败</el-tag>
               </el-tooltip>
               <el-tag
                 v-else-if="row.parseStatus === 'COMPLETED'"
@@ -136,7 +136,7 @@
                 size="small"
                 effect="light"
               >
-                已完成
+                已就绪
               </el-tag>
               <el-tag
                 v-else-if="row.parseStatus === 'PROCESSING'"
@@ -144,12 +144,12 @@
                 size="small"
                 effect="light"
               >
-                解析中…
+                处理中…
               </el-tag>
-              <el-tag v-else type="info" size="small" effect="light">待解析</el-tag>
+              <el-tag v-else type="info" size="small" effect="light">待处理</el-tag>
             </template>
           </el-table-column>
-          <el-table-column prop="chunkCount" label="切片数" width="78" align="center" />
+          <el-table-column prop="chunkCount" label="段落数" width="78" align="center" />
           <el-table-column v-if="!isCompactTable" label="上传时间" width="136" align="center">
             <template #default="{ row }">{{ formatDate(row.createdAt) }}</template>
           </el-table-column>
@@ -163,10 +163,10 @@
                   :disabled="row.parseStatus !== 'COMPLETED'"
                   @click="openChunkDrawer(row)"
                 >
-                  切片预览
+                  分段预览
                 </el-button>
                 <el-button link size="small" @click="handleDownload(row)">下载</el-button>
-                <el-button link type="warning" size="small" @click="handleReparse(row)">重解析</el-button>
+                <el-button link type="warning" size="small" @click="handleReparse(row)">重新处理</el-button>
                 <el-button link type="danger" size="small" @click="handleDeleteDoc(row)">删除</el-button>
               </div>
             </template>
@@ -268,7 +268,7 @@
         </div>
         <template #tip>
           <div class="el-upload__tip">
-            支持 PDF、Word(.docx)、Markdown(.md)、TXT，单文件上限 50MB；上传后将自动异步切片并写入 Redis Stack 向量库
+            支持 PDF、Word (.docx)、Markdown (.md)、TXT，单文件上限 50MB；上传后系统将自动解析分段并建立智能检索索引
           </div>
         </template>
       </el-upload>
@@ -285,40 +285,35 @@
       </template>
     </el-dialog>
 
-    <!-- 切片可视化预览抽屉 -->
+    <!-- 文档分段可视化预览抽屉 -->
     <el-drawer
       v-model="chunkDrawerVisible"
-      :title="`切片预览 · ${chunkTargetDoc?.fileName || ''}`"
+      :title="`分段预览 · ${chunkTargetDoc?.fileName || ''}`"
       size="620px"
     >
       <div class="chunk-drawer-body">
         <div class="chunk-toolbar">
           <el-input
             v-model="chunkKeyword"
-            placeholder="在切片中检索关键词"
+            placeholder="在文档段落中搜索关键词"
             prefix-icon="Search"
             clearable
             size="small"
             @clear="fetchChunks"
             @keyup.enter="fetchChunks"
           />
-          <el-tag type="primary" effect="light" size="small">共 {{ chunkList.length }} 个切片</el-tag>
+          <el-tag type="primary" effect="light" size="small">共 {{ chunkList.length }} 个段落</el-tag>
         </div>
 
         <div v-loading="chunkLoading" class="chunk-list">
           <div v-for="chunk in chunkList" :key="chunk.id" class="chunk-card">
             <div class="chunk-meta">
-              <span class="chunk-index">Chunk #{{ chunk.chunkIndex }}</span>
-              <div class="chunk-meta-right">
-                <span class="chunk-chars">{{ chunk.charCount }} 字符</span>
-                <el-tooltip :content="`Vector ID: ${chunk.vectorId}`" placement="top">
-                  <span class="chunk-vec">{{ chunk.vectorId ? chunk.vectorId.slice(0, 8) : '-' }}</span>
-                </el-tooltip>
-              </div>
+              <span class="chunk-index">第 {{ chunk.chunkIndex + 1 }} 段</span>
+              <span class="chunk-chars">{{ chunk.charCount }} 字</span>
             </div>
             <pre class="chunk-content">{{ chunk.content }}</pre>
           </div>
-          <el-empty v-if="!chunkLoading && chunkList.length === 0" description="暂无匹配切片" :image-size="72" />
+          <el-empty v-if="!chunkLoading && chunkList.length === 0" description="暂无匹配段落" :image-size="72" />
         </div>
       </div>
     </el-drawer>
@@ -554,7 +549,7 @@ function visibilityLabel(kb: KbBase) {
 
 async function handleDeleteKb(kb: KbBase) {
   await ElMessageBox.confirm(
-    `确定删除知识库「${kb.name}」吗？其中的全部文档、切片和向量索引都会被清理。`,
+    `确定删除知识库「${kb.name}」吗？其中的全部文档与检索内容将被一并清理。`,
     '删除确认',
     { type: 'warning', confirmButtonText: '确认删除', cancelButtonText: '取消' }
   )
@@ -590,7 +585,7 @@ async function handleConfirmUpload() {
       await uploadDocApi(activeKb.value.id, item.raw)
       successCount++
     }
-    ElMessage.success(`已上传 ${successCount} 篇文档，正在后台异步解析切片`)
+    ElMessage.success(`已上传 ${successCount} 篇文档，系统正在后台自动处理入库`)
     uploadDialogVisible.value = false
     pendingFiles.value = []
     docPageNum.value = 1
@@ -603,13 +598,13 @@ async function handleConfirmUpload() {
 
 async function handleReparse(doc: KbDocument) {
   await reparseDocApi(doc.id)
-  ElMessage.success(`已提交重新解析：${doc.fileName}`)
+  ElMessage.success(`已提交重新处理：${doc.fileName}`)
   await fetchDocs()
 }
 
 async function handleDeleteDoc(doc: KbDocument) {
   await ElMessageBox.confirm(
-    `确定删除文档「${doc.fileName}」吗？将同步移除 MinIO 原文件与向量索引。`,
+    `确定删除文档「${doc.fileName}」吗？删除后原文件及相关检索内容将一并移除。`,
     '删除确认',
     { type: 'warning', confirmButtonText: '确认删除', cancelButtonText: '取消' }
   )
@@ -623,7 +618,7 @@ async function handleDownload(doc: KbDocument) {
   try {
     await downloadDocApi(doc.id, doc.fileName)
   } catch {
-    ElMessage.error('下载失败，请检查 MinIO 服务状态')
+    ElMessage.error('文件下载失败，请稍后重试')
   }
 }
 

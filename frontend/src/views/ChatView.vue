@@ -103,10 +103,10 @@
         </div>
         <div class="toolbar-tags">
           <el-tag type="success" effect="plain" size="small" class="tag-secondary">
-            混合检索 · RRF 融合
+            企业知识精准匹配
           </el-tag>
           <el-tag type="primary" effect="plain" size="small">
-            DeepSeek SSE 流式
+            AI 实时流式回答
           </el-tag>
         </div>
       </div>
@@ -195,7 +195,7 @@
                     <div class="citations-toggle-left">
                       <el-icon class="cit-bar-icon"><Document /></el-icon>
                       <span class="cit-bar-title">
-                        引用来源 · 共 {{ msg.citations.length }} 个知识切片
+                        参考来源 · 共 {{ msg.citations.length }} 处原文依据
                       </span>
                       <div class="cit-doc-chips">
                         <span
@@ -232,7 +232,7 @@
                         <div class="citation-title-row">
                           <span class="cit-index">[{{ cit.index }}]</span>
                           <span class="cit-file" :title="cit.fileName">{{ cit.fileName }}</span>
-                          <span class="cit-chunk">Chunk #{{ cit.chunkIndex }}</span>
+                          <span class="cit-chunk">第 {{ cit.chunkIndex + 1 }} 段</span>
                         </div>
                         <div class="citation-badges">
                           <el-tag
@@ -261,7 +261,7 @@
                           class="expand-btn"
                           @click="toggleCitationExpand(msg, cit.chunkId)"
                         >
-                          {{ isCitationExpanded(msg, cit.chunkId) ? '收起全文' : '展开完整切片' }}
+                          {{ isCitationExpanded(msg, cit.chunkId) ? '收起段落' : '展开原文段落' }}
                         </button>
                       </div>
                     </div>
@@ -304,11 +304,11 @@
                   </div>
                   <div class="msg-metrics">
                     <span v-if="msg.cacheHit === 1" class="cache-hit-badge">
-                      热点缓存命中 · 0 Token
+                      高频问题极速响应
                     </span>
                     <span v-if="msg.latencyMs">耗时 {{ (msg.latencyMs / 1000).toFixed(2) }}s</span>
-                    <span v-if="msg.cacheHit !== 1 && (msg.promptTokens || msg.completionTokens)">
-                      Tokens {{ (msg.promptTokens || 0) + (msg.completionTokens || 0) }}
+                    <span v-if="userStore.isAdmin && msg.cacheHit !== 1 && (msg.promptTokens || msg.completionTokens)">
+                      Token 消耗 {{ (msg.promptTokens || 0) + (msg.completionTokens || 0) }}
                     </span>
                   </div>
                 </div>
@@ -461,7 +461,7 @@ const selectedReason = ref('')
 const feedbackComment = ref('')
 const feedbackSubmitting = ref(false)
 
-const quickReasons = ['答非所问', '引用片段不准确', '内容不够完整', '存在信息过时']
+const quickReasons = ['答非所问', '引用出处不准确', '内容不够完整', '存在信息过时']
 
 const promptOffset = ref(0)
 
@@ -906,9 +906,9 @@ async function handleToggleFavorite(msg: ChatMessageItem) {
 }
 
 function hitSourceLabel(source: CitationItem['hitSource']): string {
-  if (source === 'HYBRID') return '混合命中'
-  if (source === 'VECTOR') return '向量命中'
-  return '关键词命中'
+  if (source === 'HYBRID') return '综合匹配'
+  if (source === 'VECTOR') return '语义匹配'
+  return '关键词匹配'
 }
 
 function hitSourceTagType(source: CitationItem['hitSource']): 'success' | 'primary' | 'warning' {

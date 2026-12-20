@@ -115,7 +115,7 @@
                 </div>
                 <div class="side-info-item">
                   <span class="side-info-label">安全建议</span>
-                  <span class="side-info-val">定期修改密码，修改密码后旧登录令牌将自动失效</span>
+                  <span class="side-info-val">建议定期更新密码，修改密码后其他设备的登录状态将自动退出</span>
                 </div>
               </div>
               <div class="side-quick-actions">
@@ -467,10 +467,14 @@ onMounted(() => {
 .profile-page {
   height: 100%;
   overflow-y: auto;
-  padding: 20px 24px;
+  padding: 20px 24px 28px;
   display: flex;
   flex-direction: column;
   gap: 16px;
+}
+
+.profile-page > * {
+  flex-shrink: 0;
 }
 
 .profile-hero {

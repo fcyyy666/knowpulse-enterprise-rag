@@ -36,7 +36,7 @@
         <div class="kb-stats">
           <span><strong>{{ kb.docCount }}</strong> 篇文档</span>
           <span class="dot">·</span>
-          <span><strong>{{ kb.chunkCount }}</strong> 个切片</span>
+          <span><strong>{{ kb.chunkCount }}</strong> 个知识段落</span>
           <el-tag
             v-if="activeKb?.id === kb.id"
             size="small"
@@ -96,7 +96,7 @@
           <el-table-column v-if="!isCompactTable" label="大小" width="92" align="center">
             <template #default="{ row }">{{ formatSize(row.fileSize) }}</template>
           </el-table-column>
-          <el-table-column v-if="!isCompactTable" prop="chunkCount" label="切片" width="76" align="center" />
+          <el-table-column v-if="!isCompactTable" prop="chunkCount" label="段落数" width="76" align="center" />
           <el-table-column label="更新时间" width="156" align="center">
             <template #default="{ row }">{{ formatDate(row.updatedAt || row.createdAt) }}</template>
           </el-table-column>
@@ -148,7 +148,7 @@
             />
             <el-radio-group v-model="readerMode" size="small">
               <el-radio-button value="full">全文阅读</el-radio-button>
-              <el-radio-button value="chunks">切片视图 ({{ readerContent.chunks.length }})</el-radio-button>
+              <el-radio-button value="chunks">分段阅读 ({{ readerContent.chunks.length }})</el-radio-button>
             </el-radio-group>
             <el-button size="small" icon="Download" @click="downloadDocApi(readerContent.id, readerContent.fileName)">
               下载
@@ -165,7 +165,7 @@
           <div v-else class="chunk-list">
             <div v-for="chunk in filteredChunks" :key="chunk.id" class="chunk-card">
               <div class="chunk-meta">
-                <span class="chunk-index">Chunk #{{ chunk.chunkIndex }}</span>
+                <span class="chunk-index">第 {{ chunk.chunkIndex + 1 }} 段</span>
                 <span class="chunk-chars">{{ chunk.charCount }} 字符</span>
               </div>
               <pre class="chunk-content" v-html="highlightText(chunk.content)" />

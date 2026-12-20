@@ -26,29 +26,29 @@
 
         <h1 class="hero-title">让企业知识文档<br />成为随问随答的 AI 专家</h1>
         <p class="hero-desc">
-          基于 Spring Boot 3、Spring AI、DeepSeek 官方 API 与 Redis Stack 向量检索构建的企业级 RAG 智能问答系统。
+          面向企业内部打造的智能知识库与问答助手，让规章制度、业务手册与技术规范一问即得、有据可查。
         </p>
 
         <div class="hero-features">
           <div class="feature-item">
             <el-icon class="feature-icon"><DocumentChecked /></el-icon>
             <div>
-              <div class="feature-name">多格式异步解析与切片溯源</div>
-              <div class="feature-sub">支持 PDF / Word / Markdown / TXT 上传至 MinIO 并可视化切片</div>
+              <div class="feature-name">多格式文档统一管理与溯源</div>
+              <div class="feature-sub">支持 PDF、Word、Markdown、TXT 集中沉淀，在线阅读并精准追溯原文出处</div>
             </div>
           </div>
           <div class="feature-item">
             <el-icon class="feature-icon"><Search /></el-icon>
             <div>
-              <div class="feature-name">混合检索 + RRF 融合排序</div>
-              <div class="feature-sub">本地 ONNX 向量语义检索与 MySQL 全文关键词检索协同召回</div>
+              <div class="feature-name">语义理解与全文精准检索</div>
+              <div class="feature-sub">结合语义理解与关键词匹配，快速定位相关制度条款，告别翻找文档</div>
             </div>
           </div>
           <div class="feature-item">
             <el-icon class="feature-icon"><Lock /></el-icon>
             <div>
-              <div class="feature-name">企业安全认证与部门权限隔离</div>
-              <div class="feature-sub">图形验证码、防暴力锁定、操作审计与跨部门知识库隔离</div>
+              <div class="feature-name">企业级账号安全与部门权限隔离</div>
+              <div class="feature-sub">按部门精细控制知识库可见范围，全流程操作可追溯、安全合规</div>
             </div>
           </div>
         </div>

@@ -29,6 +29,8 @@ import java.nio.file.Paths;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 @Slf4j
 @Component
@@ -105,6 +107,32 @@ public class DataInitializer implements ApplicationRunner {
         count += ensureUser("hr_sun_left", "hr123456", "KP-1010", "孙强", "薪酬专员", "hr_sun_left@knowpulse.local", "USER", "人事部", 0);
         count += ensureUser("fin_zhao", "fin123456", "KP-1011", "赵敏", "财务经理", "fin_zhao@knowpulse.local", "USER", "财务部", 1);
         count += ensureUser("fin_qian", "fin123456", "KP-1012", "钱程", "费用会计", "fin_qian@knowpulse.local", "USER", "财务部", 1);
+
+        // 扩充真实企业规模员工（20名三字中文姓名，合计32名预置账号）
+        count += ensureUser("ops_shen", "adm123456", "KP-1013", "沈清澜", "安全合规管理员", "ops_shen@knowpulse.local", "ADMIN", "系统管理", 1);
+
+        count += ensureUser("dev_lin", "dev123456", "KP-1014", "林子轩", "后端开发工程师", "dev_lin@knowpulse.local", "USER", "研发部", 1);
+        count += ensureUser("dev_gu", "dev123456", "KP-1015", "顾明远", "前端技术专家", "dev_gu@knowpulse.local", "USER", "研发部", 1);
+        count += ensureUser("dev_lu", "dev123456", "KP-1016", "陆知行", "AI算法工程师", "dev_lu@knowpulse.local", "USER", "研发部", 1);
+        count += ensureUser("dev_he", "dev123456", "KP-1017", "何雨桐", "测试开发工程师", "dev_he@knowpulse.local", "USER", "研发部", 1);
+        count += ensureUser("dev_tang", "dev123456", "KP-1018", "唐嘉豪", "数据平台工程师", "dev_tang@knowpulse.local", "USER", "研发部", 1);
+        count += ensureUser("dev_xu_wb", "dev123456", "KP-1019", "许文博", "中间件研发工程师", "dev_xu_wb@knowpulse.local", "USER", "研发部", 1);
+        count += ensureUser("dev_liang", "dev123456", "KP-1020", "梁宇航", "移动端开发工程师", "dev_liang@knowpulse.local", "USER", "研发部", 1);
+        count += ensureUser("dev_peng", "dev123456", "KP-1021", "彭思琪", "产品经理", "dev_peng@knowpulse.local", "USER", "研发部", 1);
+        count += ensureUser("dev_cai_left", "dev123456", "KP-1022", "蔡泽宇", "后端开发工程师", "dev_cai_left@knowpulse.local", "USER", "研发部", 0);
+
+        count += ensureUser("adm_su", "adm123456", "KP-1023", "苏婉清", "企业文化专员", "adm_su@knowpulse.local", "USER", "行政部", 1);
+        count += ensureUser("adm_cheng", "adm123456", "KP-1024", "程思远", "采购与供应商专员", "adm_cheng@knowpulse.local", "USER", "行政部", 1);
+        count += ensureUser("adm_deng", "adm123456", "KP-1025", "邓诗涵", "前台与会务主管", "adm_deng@knowpulse.local", "USER", "行政部", 1);
+        count += ensureUser("adm_luo", "adm123456", "KP-1026", "罗俊杰", "办公安全与物业专员", "adm_luo@knowpulse.local", "USER", "行政部", 1);
+
+        count += ensureUser("hr_song", "hr123456", "KP-1027", "宋佳宁", "培训与发展专员", "hr_song@knowpulse.local", "USER", "人事部", 1);
+        count += ensureUser("hr_jiang", "hr123456", "KP-1028", "蒋欣怡", "员工关系专员", "hr_jiang@knowpulse.local", "USER", "人事部", 1);
+        count += ensureUser("hr_yuan", "hr123456", "KP-1029", "袁浩然", "组织发展经理", "hr_yuan@knowpulse.local", "USER", "人事部", 1);
+
+        count += ensureUser("fin_xie", "fin123456", "KP-1030", "谢明哲", "税务专员", "fin_xie@knowpulse.local", "USER", "财务部", 1);
+        count += ensureUser("fin_cao", "fin123456", "KP-1031", "曹梦琪", "资金出纳", "fin_cao@knowpulse.local", "USER", "财务部", 1);
+        count += ensureUser("fin_dong", "fin123456", "KP-1032", "董若琳", "预算分析专员", "fin_dong@knowpulse.local", "USER", "财务部", 1);
         return count;
     }
 
@@ -297,7 +325,7 @@ public class DataInitializer implements ApplicationRunner {
                 SysUser patch = new SysUser();
                 patch.setId(existing.getId());
                 if (!StringUtils.hasText(existing.getEmployeeNo())) {
-                    patch.setEmployeeNo(employeeNo);
+                    patch.setEmployeeNo(resolveAvailableEmployeeNo(employeeNo));
                 }
                 if (!StringUtils.hasText(existing.getJobTitle())) {
                     patch.setJobTitle(jobTitle);
@@ -306,8 +334,9 @@ public class DataInitializer implements ApplicationRunner {
             }
             return 0;
         }
+        String assignedEmployeeNo = resolveAvailableEmployeeNo(employeeNo);
         SysUser user = new SysUser();
-        user.setEmployeeNo(employeeNo);
+        user.setEmployeeNo(assignedEmployeeNo);
         user.setUsername(username);
         user.setPasswordHash(PasswordUtil.encode(rawPassword));
         user.setNickname(nickname);
@@ -317,8 +346,43 @@ public class DataInitializer implements ApplicationRunner {
         user.setDepartment(department);
         user.setStatus(status);
         sysUserMapper.insert(user);
-        log.info("Initialized default user: {} / {} ({}, {}, status={})", employeeNo, username, role, department, status);
+        log.info("Initialized default user: {} / {} ({}, {}, status={})", assignedEmployeeNo, username, role, department, status);
         return 1;
+    }
+
+    private String resolveAvailableEmployeeNo(String preferredEmployeeNo) {
+        if (StringUtils.hasText(preferredEmployeeNo)) {
+            String trimmed = preferredEmployeeNo.trim();
+            Long dup = sysUserMapper.selectCount(
+                    new LambdaQueryWrapper<SysUser>().eq(SysUser::getEmployeeNo, trimmed));
+            if (dup == null || dup == 0) {
+                return trimmed;
+            }
+        }
+        List<SysUser> users = sysUserMapper.selectList(
+                new LambdaQueryWrapper<SysUser>().select(SysUser::getEmployeeNo));
+        int maxNum = 1000;
+        Pattern p = Pattern.compile("^KP-(\\d+)$");
+        if (users != null) {
+            for (SysUser u : users) {
+                if (u != null && StringUtils.hasText(u.getEmployeeNo())) {
+                    Matcher m = p.matcher(u.getEmployeeNo().trim());
+                    if (m.matches()) {
+                        maxNum = Math.max(maxNum, Integer.parseInt(m.group(1)));
+                    }
+                }
+            }
+        }
+        String candidate = String.format("KP-%04d", maxNum + 1);
+        Long dup = sysUserMapper.selectCount(
+                new LambdaQueryWrapper<SysUser>().eq(SysUser::getEmployeeNo, candidate));
+        while (dup != null && dup > 0) {
+            maxNum++;
+            candidate = String.format("KP-%04d", maxNum + 1);
+            dup = sysUserMapper.selectCount(
+                    new LambdaQueryWrapper<SysUser>().eq(SysUser::getEmployeeNo, candidate));
+        }
+        return candidate;
     }
 
     private int ensureKb(String name, String description, String icon, String visibility, String allowedDepartments) {

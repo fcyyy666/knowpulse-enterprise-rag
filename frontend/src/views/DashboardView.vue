@@ -2,9 +2,9 @@
   <div class="kp-page dashboard-page">
     <div class="kp-page-header dashboard-header">
       <div>
-        <h1 class="kp-page-title">数据与成本监控看板</h1>
+        <h1 class="kp-page-title">知识库运营数据看板</h1>
         <p class="kp-page-subtitle">
-          实时监控企业知识库资产、混合检索问答趋势、Redis 热点缓存命中率、DeepSeek Token 消耗与用户反馈闭环
+          总览企业知识库资产、员工问答活跃度、高频极速响应占比、AI 资源消耗与问答质量反馈
         </p>
       </div>
       <div class="header-controls">
@@ -35,18 +35,18 @@
 
       <div class="kp-card kpi-card">
         <div class="kpi-top">
-          <span class="kpi-label">热点缓存命中率</span>
+          <span class="kpi-label">高频极速响应率</span>
           <span class="kpi-icon is-green"><el-icon><Lightning /></el-icon></span>
         </div>
         <div class="kpi-value">{{ overview.cacheHitRate.toFixed(1) }}<span class="kpi-unit">%</span></div>
         <div class="kpi-desc">
-          Redis 命中 <strong>{{ overview.cacheHitCalls }}</strong> 次 · 节省大模型 Token 费用
+          极速响应 <strong>{{ overview.cacheHitCalls }}</strong> 次 · 有效降低 AI 调用成本
         </div>
       </div>
 
       <div class="kp-card kpi-card">
         <div class="kpi-top">
-          <span class="kpi-label">DeepSeek Token 消耗</span>
+          <span class="kpi-label">AI 用量消耗 (Token)</span>
           <span class="kpi-icon is-purple"><el-icon><Coin /></el-icon></span>
         </div>
         <div class="kpi-value">{{ formatNumber(overview.totalTokens) }}</div>
@@ -72,57 +72,56 @@
       </div>
     </div>
 
-    <!-- 知识库资产概览条 -->
-    <div class="kp-card asset-strip">
-      <div class="asset-item">
-        <span class="asset-label">知识库分类</span>
-        <span class="asset-value">{{ overview.totalKbs }} 个</span>
+      <div class="kp-card asset-strip">
+        <div class="asset-item">
+          <span class="asset-label">知识库分类</span>
+          <span class="asset-value">{{ overview.totalKbs }} 个</span>
+        </div>
+        <div class="asset-divider" />
+        <div class="asset-item">
+          <span class="asset-label">已入库文档</span>
+          <span class="asset-value">
+            {{ overview.completedDocs }}
+            <span class="asset-sub">/ {{ overview.totalDocs }}</span>
+          </span>
+        </div>
+        <div class="asset-divider" />
+        <div class="asset-item">
+          <span class="asset-label">知识索引段落</span>
+          <span class="asset-value">{{ formatNumber(overview.totalChunks) }} 个</span>
+        </div>
+        <div class="asset-divider" />
+        <div class="asset-item">
+          <span class="asset-label">注册用户</span>
+          <span class="asset-value">{{ overview.totalUsers }} 人</span>
+        </div>
       </div>
-      <div class="asset-divider" />
-      <div class="asset-item">
-        <span class="asset-label">已入库文档</span>
-        <span class="asset-value">
-          {{ overview.completedDocs }}
-          <span class="asset-sub">/ {{ overview.totalDocs }}</span>
-        </span>
-      </div>
-      <div class="asset-divider" />
-      <div class="asset-item">
-        <span class="asset-label">向量知识切片</span>
-        <span class="asset-value">{{ formatNumber(overview.totalChunks) }} 个</span>
-      </div>
-      <div class="asset-divider" />
-      <div class="asset-item">
-        <span class="asset-label">注册用户</span>
-        <span class="asset-value">{{ overview.totalUsers }} 人</span>
-      </div>
-    </div>
 
     <!-- 图表区第 1 行：调用趋势 + 知识库分布 -->
     <div class="chart-grid-top">
       <div class="kp-card chart-card">
         <div class="chart-header">
-          <span class="chart-title">近 {{ selectedDays }} 日问答调用与缓存命中趋势</span>
-          <span class="chart-hint">总调用 vs Redis 热点缓存命中</span>
+          <span class="chart-title">近 {{ selectedDays }} 日问答量与极速响应趋势</span>
+          <span class="chart-hint">总问答次数 vs 高频极速响应</span>
         </div>
         <div ref="callsChartRef" class="chart-box" />
       </div>
 
       <div class="kp-card chart-card">
         <div class="chart-header">
-          <span class="chart-title">知识库切片分布</span>
-          <span class="chart-hint">按向量切片数量占比</span>
+          <span class="chart-title">知识库内容分布</span>
+          <span class="chart-hint">按各库索引段落数占比</span>
         </div>
         <div v-if="hasKbChunks" ref="kbChartRef" class="chart-box" />
-        <el-empty v-else description="暂无已解析知识切片" :image-size="76" class="chart-empty" />
+        <el-empty v-else description="暂无已入库知识内容" :image-size="76" class="chart-empty" />
       </div>
     </div>
 
-    <!-- 图表区第 2 行：每日 Token 消耗与平均耗时 -->
+    <!-- 图表区第 2 行：每日 AI 用量与平均耗时 -->
     <div class="kp-card chart-card chart-card-full">
       <div class="chart-header">
-        <span class="chart-title">每日 Token 消耗与平均响应耗时</span>
-        <span class="chart-hint">柱状图：Token 总量 · 折线图：平均耗时 (ms)</span>
+        <span class="chart-title">每日 AI 用量与响应速度</span>
+        <span class="chart-hint">柱状图：Token 消耗量 · 折线图：平均耗时 (ms)</span>
       </div>
       <div ref="tokenChartRef" class="chart-box chart-box-wide" />
     </div>
@@ -132,7 +131,7 @@
       <div class="kp-card ranking-card">
         <div class="chart-header">
           <span class="chart-title">高频提问 Top 10</span>
-          <span class="chart-hint">按语义归一化统计员工最常提问</span>
+          <span class="chart-hint">统计员工最常咨询的高频问题</span>
         </div>
         <div v-if="rankings.topQuestions.length > 0" class="ranking-list">
           <div
@@ -153,7 +152,7 @@
       <div class="kp-card ranking-card">
         <div class="chart-header">
           <span class="chart-title">热门引用文档 Top 10</span>
-          <span class="chart-hint">RAG 回答命中引用的知识文档排行</span>
+          <span class="chart-hint">智能问答最常引用的企业文档排行</span>
         </div>
         <div v-if="rankings.topCitedDocs.length > 0" class="ranking-list">
           <div
@@ -246,7 +245,12 @@
           <el-table-column v-if="!isCompactTable" label="时间" width="142">
             <template #default="{ row }">{{ formatDate(row.createdAt) }}</template>
           </el-table-column>
-          <el-table-column label="操作" width="154" align="center">
+          <el-table-column
+            label="操作"
+            :width="isCompactTable ? 166 : 182"
+            align="center"
+            class-name="fb-action-col"
+          >
             <template #default="{ row }">
               <div class="fb-actions">
                 <el-button link type="primary" size="small" @click="openFeedbackDetail(row)">
@@ -491,7 +495,7 @@ function renderCallsChart() {
         data: totalSeries
       },
       {
-        name: '缓存命中次数',
+        name: '极速响应次数',
         type: 'line',
         smooth: true,
         symbolSize: 6,
@@ -531,7 +535,7 @@ function renderKbChart() {
       borderColor: '#e2e8f0',
       textStyle: { color: '#0f172a', fontSize: 12 },
       formatter: (params: any) =>
-        `${params.name}<br/>切片数：<b>${params.value}</b> (${params.percent}%)<br/>文档数：${params.data.docCount} 篇`
+        `${params.name}<br/>索引段落数：<b>${params.value}</b> (${params.percent}%)<br/>文档数：${params.data.docCount} 篇`
     },
     legend: {
       bottom: 0,
@@ -543,7 +547,7 @@ function renderKbChart() {
     },
     series: [
       {
-        name: '知识切片占比',
+        name: '知识内容占比',
         type: 'pie',
         radius: ['38%', '58%'],
         center: ['50%', '35%'],
@@ -1077,7 +1081,14 @@ onUnmounted(() => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+:deep(.fb-action-col .cell) {
+  overflow: visible;
+  text-overflow: clip;
+  white-space: nowrap;
 }
 
 .fb-detail {

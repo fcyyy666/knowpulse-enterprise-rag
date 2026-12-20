@@ -124,7 +124,7 @@
         <div class="kp-topbar-right">
           <span class="kp-status-pill">
             <span class="kp-status-dot"></span>
-            <span class="kp-status-prefix">RAG 引擎 · </span>全功能就绪
+            <span class="kp-status-prefix">智能助手 · </span>在线就绪
           </span>
         </div>
       </header>
