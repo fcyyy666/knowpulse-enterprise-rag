@@ -220,16 +220,43 @@ public class DataInitializer implements ApplicationRunner {
                 continue;
             }
 
-            Long existing = kbDocumentMapper.selectCount(new LambdaQueryWrapper<KbDocument>()
+            String fileName = entry.fileName().trim();
+            KbDocument existingDoc = kbDocumentMapper.selectOne(new LambdaQueryWrapper<KbDocument>()
                     .eq(KbDocument::getKbId, kb.getId())
-                    .eq(KbDocument::getFileName, entry.fileName().trim())
-                    .ne(KbDocument::getParseStatus, "FAILED"));
-            if (existing != null && existing > 0) {
+                    .eq(KbDocument::getFileName, fileName)
+                    .ne(KbDocument::getParseStatus, "FAILED")
+                    .orderByDesc(KbDocument::getId)
+                    .last("LIMIT 1"));
+            if (existingDoc != null) {
+                if (runOnce && forceReparse) {
+                    String ext = extractExtension(fileName);
+                    String safeName = fileName.replaceAll("[\\r\\n\"\\\\/]+", "_");
+                    String newObjectKey = String.format("kb/%d/%s_%s",
+                            kb.getId(), UUID.randomUUID().toString().replace("-", ""), safeName);
+                    long fileSize = Files.size(filePath);
+                    try (InputStream is = Files.newInputStream(filePath)) {
+                        fileStorageService.upload(newObjectKey, is, fileSize, resolveContentType(ext));
+                    }
+                    String oldObjectKey = existingDoc.getMinioObjectKey();
+                    KbDocument update = new KbDocument();
+                    update.setId(existingDoc.getId());
+                    update.setMinioBucket(fileStorageService.getBucket());
+                    update.setMinioObjectKey(newObjectKey);
+                    update.setFileSize(fileSize);
+                    kbDocumentMapper.updateById(update);
+                    if (StringUtils.hasText(oldObjectKey) && !oldObjectKey.equals(newObjectKey)) {
+                        try {
+                            fileStorageService.delete(oldObjectKey);
+                        } catch (Exception ignored) {
+                        }
+                    }
+                    log.info("Synced updated sample doc to MinIO: kbId={}, docId={}, fileName={}, size={}",
+                            kb.getId(), existingDoc.getId(), fileName, fileSize);
+                }
                 skipped++;
                 continue;
             }
 
-            String fileName = entry.fileName().trim();
             String ext = extractExtension(fileName);
             String safeName = fileName.replaceAll("[\\r\\n\"\\\\/]+", "_");
             String objectKey = String.format("kb/%d/%s_%s",

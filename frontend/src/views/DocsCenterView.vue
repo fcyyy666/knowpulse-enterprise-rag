@@ -133,7 +133,7 @@
     <el-drawer
       v-model="readerVisible"
       :title="readerContent ? `${readerContent.kbName} · ${readerContent.fileName}` : '文档阅读'"
-      size="720px"
+      size="min(840px, 92vw)"
     >
       <div v-loading="readerLoading" class="reader-body">
         <template v-if="readerContent">
@@ -156,6 +156,17 @@
             <el-button type="primary" size="small" icon="ChatDotRound" @click="askInKb(readerContent.kbId)">
               去提问
             </el-button>
+          </div>
+
+          <div class="reader-meta-strip">
+            <span class="file-badge" :class="`type-${readerContent.fileType}`">
+              {{ readerContent.fileType.toUpperCase() }}
+            </span>
+            <span>大小 {{ formatSize(readerContent.fileSize) }}</span>
+            <span class="dot">·</span>
+            <span>约 {{ (readerContent.fullContent || '').length }} 字</span>
+            <span class="dot">·</span>
+            <span>共 {{ readerContent.chunks.length }} 个知识段落</span>
           </div>
 
           <div v-if="readerMode === 'full'" class="reader-article kp-card">
@@ -592,9 +603,142 @@ onUnmounted(() => {
   gap: 8px;
 }
 
+.reader-meta-strip {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: 8px;
+  background: #f8fafc;
+  border: 1px solid var(--kp-border-light);
+  font-size: 12px;
+  color: var(--kp-text-secondary);
+}
+
 .reader-article {
-  padding: 20px 24px;
-  line-height: 1.75;
+  padding: 24px 28px;
+  line-height: 1.8;
+}
+
+:deep(.markdown-body) {
+  font-size: 14px;
+  color: var(--kp-text-primary);
+  word-break: break-word;
+}
+
+:deep(.markdown-body h1) {
+  margin: 0 0 16px;
+  padding-bottom: 10px;
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--kp-text-primary);
+  border-bottom: 1px solid var(--kp-border);
+}
+
+:deep(.markdown-body h2) {
+  margin: 24px 0 12px;
+  padding-bottom: 6px;
+  font-size: 16.5px;
+  font-weight: 600;
+  color: var(--kp-text-primary);
+  border-bottom: 1px solid var(--kp-border-light);
+}
+
+:deep(.markdown-body h3) {
+  margin: 18px 0 8px;
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--kp-text-primary);
+}
+
+:deep(.markdown-body p) {
+  margin: 0 0 10px;
+  color: var(--kp-text-secondary);
+}
+
+:deep(.markdown-body ul),
+:deep(.markdown-body ol) {
+  margin: 0 0 12px;
+  padding-left: 22px;
+  color: var(--kp-text-secondary);
+}
+
+:deep(.markdown-body li) {
+  margin-bottom: 5px;
+}
+
+:deep(.markdown-body strong) {
+  color: var(--kp-text-primary);
+  font-weight: 600;
+}
+
+:deep(.markdown-body blockquote) {
+  margin: 0 0 16px;
+  padding: 10px 14px;
+  border-left: 3.5px solid var(--kp-primary);
+  background: var(--kp-primary-soft);
+  border-radius: 0 8px 8px 0;
+  color: var(--kp-text-secondary);
+  font-size: 13px;
+}
+
+:deep(.markdown-body blockquote p:last-child),
+:deep(.markdown-body blockquote ul:last-child) {
+  margin-bottom: 0;
+}
+
+:deep(.markdown-body table) {
+  display: block;
+  width: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+  margin: 14px 0;
+  font-size: 13px;
+}
+
+:deep(.markdown-body th),
+:deep(.markdown-body td) {
+  border: 1px solid var(--kp-border);
+  padding: 8px 12px;
+  text-align: left;
+  line-height: 1.55;
+}
+
+:deep(.markdown-body th) {
+  background: #f8fafc;
+  font-weight: 600;
+  color: var(--kp-text-primary);
+  white-space: nowrap;
+}
+
+:deep(.markdown-body tr:nth-child(even) td) {
+  background: #fcfdff;
+}
+
+:deep(.markdown-body code) {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12.5px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: #f1f5f9;
+  color: #0f172a;
+}
+
+:deep(.markdown-body pre) {
+  margin: 12px 0;
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: #0f172a;
+  color: #e2e8f0;
+  overflow-x: auto;
+  line-height: 1.55;
+}
+
+:deep(.markdown-body pre code) {
+  background: transparent;
+  color: inherit;
+  padding: 0;
 }
 
 .chunk-list {

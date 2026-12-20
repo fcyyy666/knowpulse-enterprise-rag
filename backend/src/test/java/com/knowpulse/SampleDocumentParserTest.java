@@ -53,12 +53,16 @@ class SampleDocumentParserTest {
             formats.add(ext);
 
             byte[] bytes = Files.readAllBytes(filePath);
+            if ("pdf".equals(ext)) {
+                assertTrue(bytes.length < 1024 * 1024,
+                        "PDF should be subsetted & compressed (< 1MB): " + entry.fileName() + " was " + bytes.length);
+            }
             String parsedText = documentParser.parse(bytes, ext);
             assertFalse(parsedText.isBlank(), "Parsed text should not be blank: " + entry.fileName());
-            assertTrue(parsedText.length() >= 400, "Parsed text too short for " + entry.fileName() + ": " + parsedText.length());
+            assertTrue(parsedText.length() >= 2000, "Parsed text too short for " + entry.fileName() + ": " + parsedText.length());
 
             List<String> chunks = textChunker.split(parsedText);
-            assertTrue(chunks.size() >= 2, "Expected >= 2 chunks for " + entry.fileName() + ", got " + chunks.size());
+            assertTrue(chunks.size() >= 5, "Expected >= 5 chunks for " + entry.fileName() + ", got " + chunks.size());
 
             for (int i = 0; i < chunks.size(); i++) {
                 String chunk = chunks.get(i);
@@ -92,6 +96,9 @@ class SampleDocumentParserTest {
 
         String opsTxt = parsedByFile.get("系统巡检备份与应急预案.txt");
         assertTrue(opsTxt.contains("备份") && opsTxt.contains("应急"), "Ops TXT should retain Chinese content");
+
+        String handbookMd = parsedByFile.get("员工手册与报销制度.md");
+        assertTrue(handbookMd.contains("智汇云科技有限公司"), "Handbook should use unified company name");
     }
 
     private record SampleDocEntry(String kbName, String fileName) {
