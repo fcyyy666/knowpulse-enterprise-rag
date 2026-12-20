@@ -67,8 +67,7 @@ cd knowpulse
 Copy-Item .env.example .env
 ```
 按实际环境编辑 `.env`，至少配置有效的 `DEEPSEEK_API_KEY`。
-> 若本机存在多版本 JDK，可在 `.env` 中取消注释并设置 `JAVA_HOME=<你的 JDK 17 目录>`。  
-> `ADMIN_INVITE_CODE` 用于受限管理员账号注册（默认 `KP-ADMIN-2026`，生产环境请替换为高强度口令或置空关闭邀请码注册）。
+> 若本机存在多版本 JDK，可在 `.env` 中取消注释并设置 `JAVA_HOME=<你的 JDK 17 目录>`。
 
 ### 3. 启动服务
 打开 3 个终端分别执行：
@@ -102,6 +101,22 @@ cd frontend
 npm run dev -- --host
 ```
 同局域网终端访问 `http://<宿主机IP>:5173` 即可联调，`/api` 请求由 Vite 自动代理至后端 `8080`。
+
+---
+
+## 关键配置与日常操作说明
+
+- **管理员注册与权限变更**：
+  - 公开注册默认仅创建普通员工；勾选「我有管理员邀请码」并填写默认邀请码 **`KP-ADMIN-2026`** 可注册系统管理员（可在 `.env` 修改 `ADMIN_INVITE_CODE`，留空即关闭邀请码注册）。
+  - 已有系统管理员可在后台「用户管理」直接点击「**新增员工**」建档，或对任意员工执行「**设为管理员 / 降为员工**」（降级时须指定目标归属部门；系统至少保留 1 名启用状态的管理员）。
+- **忘记密码与账号管控**：普通员工忘记密码时，由系统管理员在「用户管理 → **重置密码**」处理；密码重置、角色变更或账号禁用后，原登录会话 Token 会立即失效并强制下线。
+- **企业文档版本更新**：在「知识库管理」上传与已有文档**同名**的新文件时，系统会自动覆盖旧版本、清理旧向量与热点缓存并重新解析入库，无需先删后传。
+- **已有数据库无损升级**：若本地数据库是在旧版本表结构下初始化的，可幂等执行增量迁移脚本补全字段：
+  ```powershell
+  Get-Content .\deploy\sql\migration_user_profile.sql -Raw | docker exec -i knowpulse-mysql mysql -uroot -pknowpulse_root
+  Get-Content .\deploy\sql\migration_feedback_remark.sql -Raw | docker exec -i knowpulse-mysql mysql -uroot -pknowpulse_root
+  ```
+- **PowerShell 脚本拦截处理**：首次运行 `.ps1` 脚本若提示“禁止运行脚本”，执行一次 `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` 并确认即可。
 
 ---
 
